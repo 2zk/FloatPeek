@@ -12,6 +12,10 @@ FloatPeek は、スクリーンショットなどを保存したフォルダを�
 
 画像だけでなく、PDF のサムネイルや一般文書のファイルアイコンも表示できます。
 
+<p align="center">
+  <img src="docs/images/floatpeek-ja.png" alt="FloatPeek のウィンドウにスクリーンショットのサムネイルを一覧表示した画面" width="308">
+</p>
+
 ### こんな人に向いています
 
 - スクリーンショットや画像をチャットへ頻繁に投稿する
@@ -161,6 +165,10 @@ Do you open Finder every time you want to post a screenshot in a chat?
 FloatPeek is a macOS file browser that keeps folders containing screenshots and other files within easy reach in a small floating window. During normal desktop work, keep it above other apps and press `⌘⇧1`—a shortcut familiar to macOS screenshot users—to show or hide it. When you find the image you need, drag it straight into your chat app.
 
 FloatPeek also displays PDF thumbnails and file icons for common documents.
+
+<p align="center">
+  <img src="docs/images/floatpeek-en.png" alt="FloatPeek window showing a list of screenshot thumbnails" width="308">
+</p>
 
 ### Who FloatPeek is for
 
