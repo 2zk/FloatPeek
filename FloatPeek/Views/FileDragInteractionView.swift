@@ -31,7 +31,15 @@ final class FileDragInteractionNSView: NSView, NSDraggingSource {
     var onSelect: ((FileBrowserViewModel.SelectionMode) -> Void)?
     var onAction: ((FileAction) -> Void)?
 
+    /// クリック時のわずかなポインタ移動をドラッグと誤認しないための移動量
+    static let dragThreshold: CGFloat = 4
+
     private var didStartDrag = false
+    private var mouseDownLocation: NSPoint?
+
+    static func exceedsDragThreshold(from start: NSPoint, to current: NSPoint) -> Bool {
+        hypot(current.x - start.x, current.y - start.y) >= dragThreshold
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
@@ -39,10 +47,17 @@ final class FileDragInteractionNSView: NSView, NSDraggingSource {
 
     override func mouseDown(with event: NSEvent) {
         didStartDrag = false
+        mouseDownLocation = event.locationInWindow
+        endTextEditing()
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard !didStartDrag else {
+        guard !didStartDrag,
+              let mouseDownLocation,
+              Self.exceedsDragThreshold(
+                from: mouseDownLocation,
+                to: event.locationInWindow
+              ) else {
             return
         }
 
@@ -66,15 +81,31 @@ final class FileDragInteractionNSView: NSView, NSDraggingSource {
     }
 
     override func mouseUp(with event: NSEvent) {
+        mouseDownLocation = nil
         guard !didStartDrag else {
             return
         }
 
-        if event.clickCount >= 2 {
+        // 長押し後に離した場合の clickCount は 0 になるため、2回目以外は選択として扱う
+        switch event.clickCount {
+        case 2:
             onAction?(.open)
-        } else {
+        case 3...:
+            // 3回目以降のクリックで同じファイルを重ねて開かない
+            break
+        default:
             onSelect?(selectionMode(for: event))
         }
+    }
+
+    /// このビューはファーストレスポンダにならないため、名前変更中の入力欄は
+    /// 他のタイルをクリックしても編集中のまま残る。明示的にフォーカスを外して確定させる
+    private func endTextEditing() {
+        guard let window, window.firstResponder is NSText else {
+            return
+        }
+
+        window.makeFirstResponder(nil)
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

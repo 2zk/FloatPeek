@@ -44,6 +44,7 @@ final class FileBrowserViewModel: ObservableObject {
     private var shouldMonitorFolder = false
     private var isRenamingFile = false
     private var monitoringTask: Task<Void, Never>?
+    private var monitoringRevision = 0
     private var reloadTask: Task<Void, Never>?
     private var reloadGeneration = 0
     private var selectionRevision = 0
@@ -118,13 +119,13 @@ final class FileBrowserViewModel: ObservableObject {
         reload()
 
         if shouldMonitorFolder {
-            restartMonitoring()
+            updateMonitoring()
         }
     }
 
     func startMonitoring() {
         shouldMonitorFolder = true
-        restartMonitoring()
+        updateMonitoring()
     }
 
     func setDisplayedFileExtensions(_ displayedFileExtensions: Set<String>) {
@@ -136,17 +137,13 @@ final class FileBrowserViewModel: ObservableObject {
         reload()
 
         if shouldMonitorFolder {
-            restartMonitoring()
+            updateMonitoring()
         }
     }
 
     func stopMonitoring() {
         shouldMonitorFolder = false
-        monitoringTask?.cancel()
-        let folderMonitor = folderMonitor
-        monitoringTask = Task {
-            await folderMonitor.stopMonitoring()
-        }
+        updateMonitoring()
     }
 
     func reload() {
@@ -344,10 +341,9 @@ final class FileBrowserViewModel: ObservableObject {
                 modifiedAt: file.modifiedAt
             )
             files.sort(by: sortOption)
-            changeSelection { selection, orderedIDs in
-                selection.select(renamedURL, mode: .replace, orderedIDs: orderedIDs)
-                return true
-            }
+            // 名前変更の完了を待つ間に利用者が選び直した選択を上書きしない
+            selection.replaceID(file.id, with: renamedURL)
+            reconcileSelection()
             displayState = .loaded
             reload()
             return true
@@ -489,30 +485,46 @@ final class FileBrowserViewModel: ObservableObject {
         isReloading = false
     }
 
-    private func restartMonitoring() {
-        monitoringTask?.cancel()
-        let folderMonitor = folderMonitor
-        let folderURL = folderURL
-        let shouldMonitorFolder = shouldMonitorFolder
-        let displayedFileExtensions = fileLoader.displayedFileExtensions
+    /// 監視の開始・停止を要求した順に1つずつ適用する。
+    /// 並行して実行すると、古い停止が新しい開始を追い越し、表示中なのに監視が止まることがある
+    private func updateMonitoring() {
+        monitoringRevision += 1
+        let revision = monitoringRevision
+        let previousTask = monitoringTask
 
         monitoringTask = Task { [weak self] in
-            await folderMonitor.stopMonitoring()
+            await previousTask?.value
+            await self?.applyMonitoringState(revision: revision)
+        }
+    }
 
-            guard shouldMonitorFolder,
-                  let folderURL,
-                  !Task.isCancelled else {
-                return
-            }
+    /// 実行時点の最新の状態に監視を合わせる。より新しい要求があれば、その適用に任せる
+    private func applyMonitoringState(revision: Int) async {
+        guard revision == monitoringRevision else {
+            return
+        }
 
-            await folderMonitor.startMonitoring(
-                folderURL: folderURL,
-                displayedFileExtensions: displayedFileExtensions
-            ) { [weak self] in
-                Task { @MainActor [weak self] in
-                    self?.reload()
-                }
+        let folderMonitor = folderMonitor
+        await folderMonitor.stopMonitoring()
+
+        guard revision == monitoringRevision,
+              shouldMonitorFolder,
+              let folderURL else {
+            return
+        }
+
+        let didStartMonitoring = await folderMonitor.startMonitoring(
+            folderURL: folderURL,
+            displayedFileExtensions: fileLoader.displayedFileExtensions
+        ) { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.reload()
             }
+        }
+
+        // 一覧の読込から監視開始までの間に起きた変更を取りこぼさないよう、開始後に読み直す
+        if didStartMonitoring, revision == monitoringRevision {
+            reload()
         }
     }
 

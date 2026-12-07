@@ -100,6 +100,21 @@ struct FileSelection {
         }
     }
 
+    /// 名前変更などで ID が変わった項目を、選択状態を保ったまま差し替える
+    mutating func replaceID(_ oldID: FileItem.ID, with newID: FileItem.ID) {
+        if selectedIDs.remove(oldID) != nil {
+            selectedIDs.insert(newID)
+        }
+
+        if focusedID == oldID {
+            focusedID = newID
+        }
+
+        if anchorID == oldID {
+            anchorID = newID
+        }
+    }
+
     @discardableResult
     mutating func selectAll(orderedIDs: [FileItem.ID]) -> Bool {
         guard !orderedIDs.isEmpty else {

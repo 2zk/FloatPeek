@@ -256,6 +256,188 @@ final class FileBrowserMonitoringTests: XCTestCase {
         XCTAssertFalse(viewModel.isReloading)
         XCTAssertEqual(viewModel.files.map(\.fileName), ["new.png"])
     }
+
+    func testEarlierStopDoesNotOvertakeLaterStart() async throws {
+        let temporaryDirectory = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: temporaryDirectory)
+        }
+        let monitor = GatedFolderMonitor()
+        let viewModel = FileBrowserViewModel(
+            initialFolderURL: temporaryDirectory,
+            folderMonitor: monitor
+        )
+
+        // 先に要求した停止が遅れても、後から要求した開始より後に適用されてはいけない
+        monitor.holdNextStop()
+        viewModel.stopMonitoring()
+        viewModel.startMonitoring()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        monitor.releaseHeldStop()
+
+        try await waitUntil { monitor.isMonitoring && monitor.isIdle }
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertTrue(monitor.isMonitoring)
+        XCTAssertEqual(monitor.maxConcurrentCalls, 1)
+    }
+
+    func testLatestStopWinsOverEarlierStart() async throws {
+        let temporaryDirectory = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: temporaryDirectory)
+        }
+        let monitor = GatedFolderMonitor()
+        let viewModel = FileBrowserViewModel(
+            initialFolderURL: temporaryDirectory,
+            folderMonitor: monitor
+        )
+
+        monitor.holdNextStop()
+        viewModel.startMonitoring()
+        viewModel.stopMonitoring()
+        viewModel.startMonitoring()
+        viewModel.stopMonitoring()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        monitor.releaseHeldStop()
+
+        try await waitUntil { monitor.finishedCallCount > 0 && monitor.isIdle }
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertFalse(monitor.isMonitoring)
+        XCTAssertEqual(monitor.maxConcurrentCalls, 1)
+    }
+
+    func testFilesAddedBeforeMonitoringStartsAreLoaded() async throws {
+        let temporaryDirectory = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: temporaryDirectory)
+        }
+        let monitor = GatedFolderMonitor()
+        let viewModel = FileBrowserViewModel(
+            initialFolderURL: temporaryDirectory,
+            folderMonitor: monitor
+        )
+
+        // 一覧の読込は終わったが、監視はまだ始まっていない状態を作る
+        monitor.holdNextStop()
+        viewModel.startMonitoring()
+        try await waitUntil { !viewModel.isReloading }
+        XCTAssertTrue(viewModel.files.isEmpty)
+
+        // この時点の追加は監視から通知されない
+        try Data("test".utf8).write(
+            to: temporaryDirectory.appendingPathComponent("new.png")
+        )
+        monitor.releaseHeldStop()
+
+        try await waitUntil { viewModel.files.map(\.fileName) == ["new.png"] }
+        XCTAssertTrue(monitor.isMonitoring)
+    }
+
+    private func makeTemporaryDirectory() throws -> URL {
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: temporaryDirectory,
+            withIntermediateDirectories: true
+        )
+        return temporaryDirectory
+    }
+
+    private func waitUntil(
+        _ condition: () -> Bool,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        for _ in 0..<300 where !condition() {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        XCTAssertTrue(condition(), "条件が時間内に満たされなかった", file: file, line: line)
+    }
+}
+
+/// 停止処理を任意のタイミングまで保留できる監視のテスト用実装
+private final class GatedFolderMonitor: FolderMonitoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var shouldHoldNextStop = false
+    private var isHoldingStop = false
+    private var activeCallCount = 0
+    private var monitoring = false
+    private var finishedCalls = 0
+    private var maxConcurrent = 0
+
+    var isMonitoring: Bool {
+        lock.withLock { monitoring }
+    }
+
+    var isIdle: Bool {
+        lock.withLock { activeCallCount == 0 }
+    }
+
+    var finishedCallCount: Int {
+        lock.withLock { finishedCalls }
+    }
+
+    var maxConcurrentCalls: Int {
+        lock.withLock { maxConcurrent }
+    }
+
+    func holdNextStop() {
+        lock.withLock { shouldHoldNextStop = true }
+    }
+
+    func releaseHeldStop() {
+        lock.withLock {
+            shouldHoldNextStop = false
+            isHoldingStop = false
+        }
+    }
+
+    func startMonitoring(
+        folderURL: URL,
+        displayedFileExtensions: Set<String>,
+        onChange: @escaping @Sendable () -> Void
+    ) async -> Bool {
+        beginCall()
+        lock.withLock { monitoring = true }
+        endCall()
+        return true
+    }
+
+    func stopMonitoring() async {
+        beginCall()
+        let shouldHold: Bool = lock.withLock {
+            guard shouldHoldNextStop else {
+                return false
+            }
+            shouldHoldNextStop = false
+            isHoldingStop = true
+            return true
+        }
+
+        while shouldHold, lock.withLock({ isHoldingStop }) {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        lock.withLock { monitoring = false }
+        endCall()
+    }
+
+    private func beginCall() {
+        lock.withLock {
+            activeCallCount += 1
+            maxConcurrent = max(maxConcurrent, activeCallCount)
+        }
+    }
+
+    private func endCall() {
+        lock.withLock {
+            activeCallCount -= 1
+            finishedCalls += 1
+        }
+    }
 }
 
 private final class TestFolderMonitor: FolderMonitoring, @unchecked Sendable {

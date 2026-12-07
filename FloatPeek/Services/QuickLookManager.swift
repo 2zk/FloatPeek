@@ -42,12 +42,18 @@ final class QuickLookManager: NSObject,
     }
 
     var isPreviewing: Bool {
+        visiblePreviewPanel != nil
+    }
+
+    /// 表示中の Quick Look パネル。表示していなければ nil
+    var visiblePreviewPanel: QLPreviewPanel? {
         guard QLPreviewPanel.sharedPreviewPanelExists(),
-              let panel = QLPreviewPanel.shared() else {
-            return false
+              let panel = QLPreviewPanel.shared(),
+              panel.isVisible else {
+            return nil
         }
 
-        return panel.isVisible
+        return panel
     }
 
     @discardableResult
@@ -77,8 +83,7 @@ final class QuickLookManager: NSObject,
     }
 
     func updatePreviewIfVisible(fileURL: URL) {
-        guard isPreviewing,
-              let panel = QLPreviewPanel.shared() else {
+        guard let panel = visiblePreviewPanel else {
             return
         }
 
@@ -90,8 +95,7 @@ final class QuickLookManager: NSObject,
     func closePreviewIfVisible() {
         previewItem = nil
 
-        guard isPreviewing,
-              let panel = QLPreviewPanel.shared() else {
+        guard let panel = visiblePreviewPanel else {
             return
         }
 
@@ -102,8 +106,7 @@ final class QuickLookManager: NSObject,
     func applyBackgroundColor(_ color: QuickLookBackgroundColor) {
         backgroundColor = color.normalized()
 
-        guard isPreviewing,
-              let panel = QLPreviewPanel.shared() else {
+        guard let panel = visiblePreviewPanel else {
             return
         }
 

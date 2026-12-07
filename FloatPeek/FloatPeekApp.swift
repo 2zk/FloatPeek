@@ -73,6 +73,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    /// Dock アイコンのクリックなどで再度開かれたとき、隠しているウィンドウを表示する
+    func applicationShouldHandleReopen(
+        _ sender: NSApplication,
+        hasVisibleWindows flag: Bool
+    ) -> Bool {
+        !WindowManager.shared.showWindowIfHidden()
+    }
+
     func applicationWillHide(_ notification: Notification) {
         QuickLookManager.shared.closePreviewIfVisible()
     }

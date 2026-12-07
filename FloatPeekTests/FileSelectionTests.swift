@@ -98,6 +98,33 @@ final class FileSelectionTests: XCTestCase {
         XCTAssertEqual(selection.focusedID, ids[1])
     }
 
+    func testReplaceIDKeepsSelectionFocusAndAnchor() {
+        var selection = FileSelection()
+        let renamedID = URL(fileURLWithPath: "/tmp/renamed.png")
+        selection.select(ids[1], mode: .replace, orderedIDs: ids)
+        selection.select(ids[3], mode: .toggle, orderedIDs: ids)
+
+        selection.replaceID(ids[3], with: renamedID)
+
+        XCTAssertEqual(selection.selectedIDs, Set([ids[1], renamedID]))
+        XCTAssertEqual(selection.focusedID, renamedID)
+
+        // 差し替え後の ID が範囲選択の起点として引き継がれる
+        let renamedOrder = [ids[0], ids[1], ids[2], renamedID, ids[4], ids[5]]
+        selection.select(ids[5], mode: .range, orderedIDs: renamedOrder)
+        XCTAssertEqual(selection.selectedIDs, Set([renamedID, ids[4], ids[5]]))
+    }
+
+    func testReplaceIDIgnoresUnselectedItem() {
+        var selection = FileSelection()
+        selection.select(ids[1], mode: .replace, orderedIDs: ids)
+
+        selection.replaceID(ids[3], with: URL(fileURLWithPath: "/tmp/renamed.png"))
+
+        XCTAssertEqual(selection.selectedIDs, [ids[1]])
+        XCTAssertEqual(selection.focusedID, ids[1])
+    }
+
     func testGridColumnCountMatchesColumnWidthAndSpacing() {
         XCTAssertEqual(FileGridLayout.columnCount(forAvailableWidth: 0), 1)
         XCTAssertEqual(FileGridLayout.columnCount(forAvailableWidth: 160), 1)

@@ -68,6 +68,14 @@ final class WindowManager: NSObject, NSWindowDelegate {
         notifyWindowBecameVisible()
     }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        syncVisibility(from: notification)
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        syncVisibility(from: notification)
+    }
+
     func windowDidMove(_ notification: Notification) {
         saveFrame(from: notification)
     }
@@ -95,9 +103,23 @@ final class WindowManager: NSObject, NSWindowDelegate {
         autoHideController?.cancel()
         configure(window: window)
         applySavedOrDefaultFrame(to: window)
+        if window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         notifyWindowBecameVisible()
+    }
+
+    /// ウィンドウが隠れている場合だけ表示する。表示した場合は true を返す
+    @discardableResult
+    func showWindowIfHidden() -> Bool {
+        guard let window = resolvedWindow(), !window.isVisible else {
+            return false
+        }
+
+        showWindow()
+        return true
     }
 
     func hideWindow() {
@@ -166,6 +188,21 @@ final class WindowManager: NSObject, NSWindowDelegate {
         }
 
         hideWindow()
+    }
+
+    /// Dock やウインドウメニュー、アプリの非表示・再表示など、
+    /// WindowManager を経由しない表示状態の変化にも一覧の更新と監視を追従させる
+    private func syncVisibility(from notification: Notification) {
+        guard let window = notification.object as? NSWindow,
+              window === managedWindow else {
+            return
+        }
+
+        if window.isVisible, !window.isMiniaturized {
+            notifyWindowBecameVisible()
+        } else {
+            coordinator.windowBecameHidden()
+        }
     }
 
     private func notifyWindowBecameVisible() {
@@ -238,7 +275,11 @@ final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     private func adjustedFrame(_ frame: NSRect) -> NSRect {
-        let screen = screen(containing: frame) ?? targetScreen()
+        // ディスプレイ構成の変更中など、画面が1つも取得できない場合は補正しない
+        guard let screen = screen(containing: frame) ?? targetScreen() else {
+            return frame
+        }
+
         let visibleFrame = screen.visibleFrame
         let width = min(frame.width, visibleFrame.width)
         let height = min(frame.height, visibleFrame.height)
@@ -249,7 +290,10 @@ final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     private func position(window: NSWindow) {
-        let visibleFrame = targetScreen().visibleFrame
+        guard let visibleFrame = targetScreen()?.visibleFrame else {
+            return
+        }
+
         let width = min(Self.defaultWindowSize.width, visibleFrame.width)
         let height = min(Self.defaultWindowSize.height, visibleFrame.height)
         let frame = NSRect(
@@ -268,11 +312,11 @@ final class WindowManager: NSObject, NSWindowDelegate {
         }
     }
 
-    private func targetScreen() -> NSScreen {
+    private func targetScreen() -> NSScreen? {
         let mouseLocation = NSEvent.mouseLocation
 
         return NSScreen.screens.first { screen in
             NSMouseInRect(mouseLocation, screen.frame, false)
-        } ?? NSScreen.main ?? NSScreen.screens[0]
+        } ?? NSScreen.main ?? NSScreen.screens.first
     }
 }

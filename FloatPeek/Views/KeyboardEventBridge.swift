@@ -10,8 +10,10 @@ struct KeyboardEventBridge: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        context.coordinator.hostView = view
         context.coordinator.installMonitor()
-        return NSView(frame: .zero)
+        return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
@@ -22,8 +24,28 @@ struct KeyboardEventBridge: NSViewRepresentable {
         coordinator.removeMonitor()
     }
 
+    /// 一覧のあるウィンドウか Quick Look パネルへのキー入力だけを一覧操作として扱う。
+    /// ウィンドウ非表示中の入力や、シート・更新ダイアログなど別ウィンドウへの入力は処理しない
+    @MainActor
+    static func shouldHandleKeyEvent(
+        eventWindow: NSWindow?,
+        hostWindow: NSWindow?,
+        previewPanel: NSWindow?
+    ) -> Bool {
+        guard let eventWindow else {
+            return false
+        }
+
+        if eventWindow === previewPanel {
+            return true
+        }
+
+        return eventWindow === hostWindow && eventWindow.attachedSheet == nil
+    }
+
     final class Coordinator: @unchecked Sendable {
         var onKeyDown: (HandledKey) -> Bool
+        weak var hostView: NSView?
         private var monitor: Any?
 
         init(onKeyDown: @escaping (HandledKey) -> Bool) {
@@ -40,8 +62,19 @@ struct KeyboardEventBridge: NSViewRepresentable {
                     return event
                 }
 
+                let windowNumber = event.windowNumber
                 let didHandle = MainActor.assumeIsolated { [weak self] in
-                    NSApp.modalWindow == nil && self?.onKeyDown(handledKey) == true
+                    guard let self,
+                          NSApp.modalWindow == nil,
+                          KeyboardEventBridge.shouldHandleKeyEvent(
+                            eventWindow: NSApp.window(withWindowNumber: windowNumber),
+                            hostWindow: self.hostView?.window,
+                            previewPanel: QuickLookManager.shared.visiblePreviewPanel
+                          ) else {
+                        return false
+                    }
+
+                    return self.onKeyDown(handledKey)
                 }
 
                 return didHandle ? nil : event

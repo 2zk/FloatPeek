@@ -90,7 +90,10 @@ struct FileItemTile: View {
                 return
             }
 
-            thumbnailState = .loading
+            // 表示サイズや更新日時が変わっただけなら、新しい画像ができるまで今の画像を残してちらつきを防ぐ
+            if !thumbnailState.isLoaded {
+                thumbnailState = .loading
+            }
 
             if let loadedThumbnail = await ThumbnailProvider.shared.thumbnail(
                 for: file,
@@ -205,4 +208,11 @@ private enum ThumbnailState {
     case loading
     case loaded(NSImage)
     case failed
+
+    var isLoaded: Bool {
+        if case .loaded = self {
+            return true
+        }
+        return false
+    }
 }

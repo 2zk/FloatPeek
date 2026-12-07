@@ -292,6 +292,132 @@ final class FileBrowserActionTests: XCTestCase {
         )
     }
 
+    func testKeyEventsAreHandledOnlyForHostWindowAndPreviewPanel() {
+        let hostWindow = makeWindow()
+        let previewPanel = makeWindow()
+        let otherWindow = makeWindow()
+
+        XCTAssertTrue(
+            KeyboardEventBridge.shouldHandleKeyEvent(
+                eventWindow: hostWindow,
+                hostWindow: hostWindow,
+                previewPanel: nil
+            )
+        )
+        XCTAssertTrue(
+            KeyboardEventBridge.shouldHandleKeyEvent(
+                eventWindow: previewPanel,
+                hostWindow: hostWindow,
+                previewPanel: previewPanel
+            )
+        )
+        // 更新ダイアログや About パネルなど、別ウィンドウへの入力
+        XCTAssertFalse(
+            KeyboardEventBridge.shouldHandleKeyEvent(
+                eventWindow: otherWindow,
+                hostWindow: hostWindow,
+                previewPanel: previewPanel
+            )
+        )
+    }
+
+    func testKeyEventsAreIgnoredWhileNoWindowIsKey() {
+        let hostWindow = makeWindow()
+
+        // ウィンドウを隠した直後はアプリがアクティブなまま、キーウィンドウがない
+        XCTAssertFalse(
+            KeyboardEventBridge.shouldHandleKeyEvent(
+                eventWindow: nil,
+                hostWindow: hostWindow,
+                previewPanel: nil
+            )
+        )
+        XCTAssertFalse(
+            KeyboardEventBridge.shouldHandleKeyEvent(
+                eventWindow: nil,
+                hostWindow: nil,
+                previewPanel: nil
+            )
+        )
+    }
+
+    func testClickWithSlightPointerMovementKeepsModifierSelection() throws {
+        let interactionView = FileDragInteractionNSView()
+        var selectionModes: [FileBrowserViewModel.SelectionMode] = []
+        var didRequestDragURLs = false
+        interactionView.onSelect = { selectionModes.append($0) }
+        interactionView.dragURLs = {
+            didRequestDragURLs = true
+            return []
+        }
+
+        interactionView.mouseDown(
+            with: try makeMouseEvent(.leftMouseDown, x: 10, y: 10, modifierFlags: .command)
+        )
+        interactionView.mouseDragged(
+            with: try makeMouseEvent(.leftMouseDragged, x: 12, y: 11, modifierFlags: .command)
+        )
+        interactionView.mouseUp(
+            with: try makeMouseEvent(.leftMouseUp, x: 12, y: 11, modifierFlags: .command)
+        )
+
+        XCTAssertFalse(didRequestDragURLs)
+        XCTAssertEqual(selectionModes, [.toggle])
+    }
+
+    func testPointerMovementBeyondThresholdStartsDragInsteadOfClick() throws {
+        let interactionView = FileDragInteractionNSView()
+        var selectionModes: [FileBrowserViewModel.SelectionMode] = []
+        var didRequestDragURLs = false
+        interactionView.onSelect = { selectionModes.append($0) }
+        interactionView.dragURLs = {
+            didRequestDragURLs = true
+            return []
+        }
+
+        interactionView.mouseDown(with: try makeMouseEvent(.leftMouseDown, x: 10, y: 10))
+        interactionView.mouseDragged(with: try makeMouseEvent(.leftMouseDragged, x: 20, y: 10))
+        interactionView.mouseUp(with: try makeMouseEvent(.leftMouseUp, x: 20, y: 10))
+
+        XCTAssertTrue(didRequestDragURLs)
+        // 未選択の項目はドラッグ開始時に単独選択し、マウスを離したときは選択し直さない
+        XCTAssertEqual(selectionModes, [.replace])
+    }
+
+    func testDoubleClickOpensOnceAndFurtherClicksAreIgnored() throws {
+        let interactionView = FileDragInteractionNSView()
+        var performedActions: [FileAction] = []
+        var selectionModes: [FileBrowserViewModel.SelectionMode] = []
+        interactionView.onAction = { performedActions.append($0) }
+        interactionView.onSelect = { selectionModes.append($0) }
+
+        for clickCount in 1...3 {
+            interactionView.mouseDown(
+                with: try makeMouseEvent(.leftMouseDown, x: 10, y: 10, clickCount: clickCount)
+            )
+            interactionView.mouseUp(
+                with: try makeMouseEvent(.leftMouseUp, x: 10, y: 10, clickCount: clickCount)
+            )
+        }
+
+        XCTAssertEqual(selectionModes, [.replace])
+        XCTAssertEqual(performedActions, [.open])
+    }
+
+    func testLongPressReleaseSelectsFile() throws {
+        let interactionView = FileDragInteractionNSView()
+        var selectionModes: [FileBrowserViewModel.SelectionMode] = []
+        interactionView.onSelect = { selectionModes.append($0) }
+
+        interactionView.mouseDown(with: try makeMouseEvent(.leftMouseDown, x: 10, y: 10))
+        // 長押し後に離すと clickCount は 0 になる
+        interactionView.mouseUp(
+            with: try makeMouseEvent(.leftMouseUp, x: 10, y: 10, clickCount: 0)
+        )
+
+        XCTAssertEqual(selectionModes, [.replace])
+    }
+
     func testMoveSelectedFilesToTrashMovesAllSelectedFilesAndSelectsNext() async throws {
         viewModel.setSortOption(.fileName)
         let first = try file(named: "first.png")
@@ -418,6 +544,28 @@ final class FileBrowserActionTests: XCTestCase {
         XCTAssertEqual(viewModel.selectedFile?.fileName, "z-last.png")
     }
 
+    func testRenameKeepsSelectionChangedWhileRenaming() async throws {
+        viewModel.setSortOption(.fileName)
+        let first = try file(named: "first.png")
+        let second = try file(named: "second.png")
+        viewModel.selectFile(first)
+        // 名前変更の完了を待つ間に、利用者が別のファイルを選び直す
+        fileActionManager.willFinishRename = { [unowned self] in
+            viewModel.selectFile(second)
+        }
+
+        let didRename = await viewModel.renameFile(first, toBaseName: "renamed")
+        XCTAssertTrue(didRename)
+        try await waitForReload()
+
+        XCTAssertEqual(viewModel.selectedFileIDs, [second.id])
+        XCTAssertEqual(viewModel.selectedFile?.id, second.id)
+        XCTAssertEqual(
+            viewModel.files.map(\.fileName),
+            ["renamed.png", "second.png", "third.png"]
+        )
+    }
+
     func testMultipleSelectedFilesCannotEnterRenameMode() throws {
         let first = try file(named: "first.png")
         let second = try file(named: "second.png")
@@ -524,6 +672,39 @@ final class FileBrowserActionTests: XCTestCase {
         XCTAssertFalse(viewModel.isReloading)
     }
 
+    private func makeWindow() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 160, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    private func makeMouseEvent(
+        _ type: NSEvent.EventType,
+        x: CGFloat,
+        y: CGFloat,
+        modifierFlags: NSEvent.ModifierFlags = [],
+        clickCount: Int = 1
+    ) throws -> NSEvent {
+        try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: type,
+                location: NSPoint(x: x, y: y),
+                modifierFlags: modifierFlags,
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                eventNumber: 0,
+                clickCount: clickCount,
+                pressure: 1
+            )
+        )
+    }
+
     private func makeKeyEvent(
         modifierFlags: NSEvent.ModifierFlags,
         keyCode: UInt16 = 8,
@@ -552,6 +733,7 @@ private final class TestFileActionManager: FileActionHandling {
     private(set) var renamedFiles: [(source: URL, fileName: String)] = []
     var moveToTrashError: Error?
     var renameError: Error?
+    var willFinishRename: (() -> Void)?
 
     func copyFiles(_ fileURLs: [URL]) -> Bool {
         copiedFileURLs = fileURLs
@@ -589,6 +771,7 @@ private final class TestFileActionManager: FileActionHandling {
             .deletingLastPathComponent()
             .appendingPathComponent(fileName)
         try FileManager.default.moveItem(at: fileURL, to: destinationURL)
+        willFinishRename?()
         return destinationURL
     }
 }

@@ -29,6 +29,15 @@ final class FolderMonitor: FolderMonitoring, @unchecked Sendable {
         monitor.handleEvents(paths: paths, flags: flags)
     }
 
+    /// 監視フォルダ自体に届くイベントのうち、一覧の再読み込みが必要なもの。
+    /// イベントが取りこぼされた場合は個別のファイルイベントが届かず、再走査の要求だけが届く
+    private static let rootReloadFlags = FSEventStreamEventFlags(
+        kFSEventStreamEventFlagRootChanged
+            | kFSEventStreamEventFlagMustScanSubDirs
+            | kFSEventStreamEventFlagUserDropped
+            | kFSEventStreamEventFlagKernelDropped
+    )
+
     private let eventQueue = DispatchQueue(label: "com.floatpeek.FloatPeek.folder-monitor")
     private let eventQueueKey = DispatchSpecificKey<UInt8>()
     private let debounceInterval: TimeInterval
@@ -283,9 +292,7 @@ final class FolderMonitor: FolderMonitoring, @unchecked Sendable {
 
         let eventURL = URL(fileURLWithPath: path).standardizedFileURL
         if eventURL.path == monitoredFolderPath {
-            return flags & FSEventStreamEventFlags(
-                kFSEventStreamEventFlagRootChanged
-            ) != 0
+            return flags & Self.rootReloadFlags != 0
         }
 
         guard eventURL.deletingLastPathComponent().path == monitoredFolderPath,

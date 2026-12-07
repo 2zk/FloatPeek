@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import FloatPeek
 
@@ -50,6 +51,65 @@ final class AppCoordinatorTests: XCTestCase {
         XCTAssertTrue(coordinator.isWindowVisible)
     }
 
+    func testWindowManagerFollowsVisibilityChangedOutsideWindowManager() {
+        let coordinator = AppCoordinator()
+        let windowManager = WindowManager(
+            userDefaults: InMemoryPreferences(),
+            coordinator: coordinator
+        )
+        let window = makeWindow()
+        windowManager.configure(window: window)
+        defer {
+            window.orderOut(nil)
+        }
+
+        // Dock やウインドウメニューなど、WindowManager を経由せずに表示・非表示が変わる場合
+        coordinator.windowBecameHidden()
+        window.orderFront(nil)
+        windowManager.windowDidChangeOcclusionState(occlusionNotification(for: window))
+        XCTAssertTrue(coordinator.isWindowVisible)
+
+        window.orderOut(nil)
+        windowManager.windowDidChangeOcclusionState(occlusionNotification(for: window))
+        XCTAssertFalse(coordinator.isWindowVisible)
+    }
+
+    func testWindowManagerIgnoresVisibilityOfUnmanagedWindows() {
+        let coordinator = AppCoordinator()
+        let windowManager = WindowManager(
+            userDefaults: InMemoryPreferences(),
+            coordinator: coordinator
+        )
+        let managedWindow = makeWindow()
+        let otherWindow = makeWindow()
+        windowManager.configure(window: managedWindow)
+        coordinator.windowBecameHidden()
+        defer {
+            otherWindow.orderOut(nil)
+        }
+
+        otherWindow.orderFront(nil)
+        windowManager.windowDidChangeOcclusionState(occlusionNotification(for: otherWindow))
+
+        XCTAssertFalse(coordinator.isWindowVisible)
+    }
+
+    func testCoordinatorPublishesVisibilityOnlyWhenItChanges() {
+        let coordinator = AppCoordinator()
+        var changeCount = 0
+        let observation = coordinator.objectWillChange.sink { changeCount += 1 }
+        defer {
+            observation.cancel()
+        }
+
+        coordinator.windowBecameVisible()
+        XCTAssertEqual(changeCount, 0)
+
+        coordinator.windowBecameHidden()
+        coordinator.windowBecameHidden()
+        XCTAssertEqual(changeCount, 1)
+    }
+
     func testAutoHideIsPostponedWhileQuickLookIsVisible() {
         XCTAssertFalse(shouldAutoHide(isPreviewing: true))
     }
@@ -65,6 +125,21 @@ final class AppCoordinatorTests: XCTestCase {
 
     func testAutoHideDoesNotWaitForPreviewWhenWindowIsHidden() {
         XCTAssertTrue(shouldAutoHide(isWindowVisible: false, isPreviewing: true))
+    }
+
+    private func makeWindow() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 160, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    private func occlusionNotification(for window: NSWindow) -> Notification {
+        Notification(name: NSWindow.didChangeOcclusionStateNotification, object: window)
     }
 
     private func shouldAutoHide(

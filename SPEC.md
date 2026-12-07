@@ -80,6 +80,8 @@ Finder の代替ではなく、スクリーンショットなど頻繁に参照�
 
 アプリを非表示にした場合は Quick Look を閉じ、フォルダ監視を停止する。
 
+ウィンドウを隠した状態で Dock アイコンをクリックした場合は、グローバルショートカットと同じ手順でウィンドウを再表示する。
+
 ## 3.2 フォルダ管理
 
 利用者向け UI では内部の `Tab` という名称を表示せず、`Folder` / `フォルダ` と表記する。型名と保存キーは互換性のため `FolderTab` / `folderTabs` を維持する。
@@ -204,6 +206,8 @@ panel.allowsMultipleSelection = false
 | Command クリック | 対象の選択状態をトグル |
 | Shift クリック | アンカーから対象まで範囲選択 |
 
+クリック中のポインタ移動が4ポイント未満の場合はドラッグとして扱わず、クリックとして処理する。3回目以降の連続クリックでは何もしない。
+
 キーボード操作:
 
 - 矢印キーで主選択を移動する
@@ -237,7 +241,7 @@ NSWorkspace.shared.open(fileURL)
 
 単一選択時に `Return` またはテンキー `Enter` を押すと、選択タイルのファイル名を編集する。拡張子を除く部分だけを全選択し、拡張子は変更対象にしない。複数選択時は編集を開始しない。
 
-編集状態では `Return` で確定、`Escape` で取消、フォーカス移動で確定する。編集中のキー入力は一覧操作として処理しない。変更後は新しい URL を選択状態に保持し、現在の並び順を再適用する。
+編集状態では `Return` で確定、`Escape` で取消、フォーカス移動で確定する。他のタイルをクリックした場合も入力欄からフォーカスを外して確定する。編集中のキー入力は一覧操作として処理しない。変更後は選択状態を新しい URL へ引き継ぎ、現在の並び順を再適用する。変更の完了までに利用者が選び直した選択は上書きしない。
 
 ## 3.8 Quick Look
 
@@ -297,6 +301,7 @@ NSWorkspace.shared.recycle(fileURLs)
 - Pasteboard writer: `NSURL`
 - 許可する操作: `.copy`
 - ドラッグ中の修飾キーは無視
+- ポインタが押下位置から4ポイント以上動いた時点でドラッグを開始する
 
 Finder、Slack などファイル URL のドロップを受け付ける外部アプリを対象とする。
 
@@ -327,6 +332,8 @@ Finder、Slack などファイル URL のドロップを受け付ける外部ア
 - 変更通知の debounce 0.5秒
 
 ウィンドウ非表示・最小化時に監視を停止する。再表示・最小化解除時は一覧を再読み込みして監視を再開する。フォルダ切替または拡張子変更時は旧監視を停止してから新条件で開始する。
+
+監視の開始・停止は要求した順に1つずつ適用し、古い停止が新しい開始を追い越さないようにする。監視開始後は、読込から開始までの間の変更を取りこぼさないよう一覧を読み直す。FSEvents がイベントを取りこぼして監視フォルダの再走査を要求した場合も、変更として扱う。
 
 監視開始に失敗してもアプリは継続し、手動再読み込みは利用可能とする。
 
@@ -372,7 +379,7 @@ window.collectionBehavior.insert(.fullScreenAuxiliary)
 window.isReleasedWhenClosed = false
 ```
 
-初回表示位置は、マウスポインタのあるディスプレイの `visibleFrame` 左上とする。該当画面を取得できない場合はメイン画面、さらに取得できない場合は `NSScreen.screens[0]` を使う。
+初回表示位置は、マウスポインタのあるディスプレイの `visibleFrame` 左上とする。該当画面を取得できない場合はメイン画面、さらに取得できない場合は先頭の画面を使う。画面を1つも取得できない場合は位置を補正しない。
 
 ウィンドウ移動、リサイズ、非表示、クローズ時に `NSStringFromRect` でフレームを保存する。復元時は現在のディスプレイ構成を確認し、表示領域外の位置と過大なサイズを `visibleFrame` 内へ補正する。
 
@@ -526,6 +533,8 @@ Actions:
 | `Shift` + 矢印キー | 範囲選択を拡張・縮小 |
 
 ローカルキーイベントは `NSEvent.addLocalMonitorForEvents(matching: .keyDown)` で処理する。設定などのモーダル画面表示中はメイン画面側のキー処理を行わない。
+
+一覧操作として処理するのは、メインウィンドウまたは Quick Look パネルがキーウィンドウのときだけとする。ウィンドウを隠した直後のようにキーウィンドウがない状態、警告シート、更新ダイアログ、About パネルなど別ウィンドウへの入力は処理せず、そのまま渡す。
 
 削除キーは修飾キーなし、または `Command` のみで、かつキーリピートではない場合だけ処理する。`Shift`、`Option`、`Control` を含む組み合わせは処理しない。フォルダ切替は表に記載した修飾キーの完全一致だけを処理する。
 
@@ -704,7 +713,9 @@ SettingsView の下書き
 
 ## 7.4 ウィンドウ可視性
 
-`WindowManager` は `AppCoordinator` の revision を更新する。`ContentView` が revision の変化を監視し、表示時に再読込・監視開始、非表示時に監視停止を行う。
+`WindowManager` は `AppCoordinator` の `isWindowVisible` を更新する。`ContentView` がその変化を監視し、表示時に再読込・監視開始、非表示時に監視停止を行う。
+
+Dock、ウインドウメニュー、アプリの非表示・再表示など `WindowManager` を経由しない変化にも追従するため、`windowDidBecomeKey` と `windowDidChangeOcclusionState` で実際のウィンドウ状態と同期する。
 
 ## 7.5 Concurrency 方針
 
@@ -819,11 +830,11 @@ env DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 | テスト | 主な対象 |
 | --- | --- |
 | `AppLifecycleTests` | 環境、言語、フォルダ永続化・移行、ウィンドウ |
-| `AppCoordinatorTests` | 設定表示、可視性 revision |
+| `AppCoordinatorTests` | 設定表示、可視性の同期、自動非表示の判定 |
 | `FileItemLoaderTests` | 拡張子フィルタ、ソート、アクセスエラー |
-| `FolderMonitorTests` | 変更通知、debounce、除外条件、停止・切替 |
+| `FolderMonitorTests` | 変更通知、debounce、除外条件、停止・切替、開始・停止の順序 |
 | `FileSelectionTests` | 単一・複数・範囲選択、移動、整合 |
-| `FileBrowserActionTests` | コピー、ゴミ箱、コンテキスト、キー操作 |
+| `FileBrowserActionTests` | コピー、ゴミ箱、名前変更、コンテキスト、キー操作、クリックとドラッグの判定 |
 | `QuickLookManagerTests` | 表示終了条件 |
 | `ThumbnailProviderTests` | aspect fit |
 | `SettingsViewModelTests` | 下書き、保存、失敗時非反映、拡張子設定、自動非表示設定 |

@@ -17,10 +17,19 @@ final class AppCoordinator: ObservableObject {
     }
 
     func windowBecameVisible() {
-        isWindowVisible = true
+        setWindowVisible(true)
     }
 
     func windowBecameHidden() {
-        isWindowVisible = false
+        setWindowVisible(false)
+    }
+
+    /// 同じ状態の通知が重なっても、不要な再描画を起こさない
+    private func setWindowVisible(_ isVisible: Bool) {
+        guard isWindowVisible != isVisible else {
+            return
+        }
+
+        isWindowVisible = isVisible
     }
 }
