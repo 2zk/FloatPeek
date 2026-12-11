@@ -381,6 +381,53 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertEqual(context.tabManager.tabs, context.initialTabs)
         assertSavedSettingsAreUnchanged(context)
         XCTAssertNotNil(context.viewModel.errorMessage)
+        XCTAssertEqual(context.viewModel.errorPane, .general)
+    }
+
+    // MARK: - 保存エラーのタブ
+
+    func testErrorPaneIsNilInitiallyAndAfterSuccessfulSave() {
+        let context = makeContext()
+        XCTAssertNil(context.viewModel.errorPane)
+
+        XCTAssertTrue(context.viewModel.save())
+
+        XCTAssertNil(context.viewModel.errorPane)
+    }
+
+    func testRestoringDefaultOrRecordingShortcutClearsToggleError() {
+        let context = makeContext(shortcutRegistrar: TestShortcutRegistrar(shouldRegister: false))
+        XCTAssertFalse(context.viewModel.save())
+        XCTAssertEqual(context.viewModel.errorPane, .general)
+
+        context.viewModel.restoreDefaultShortcut()
+        XCTAssertNil(context.viewModel.errorMessage)
+        XCTAssertNil(context.viewModel.errorPane)
+
+        XCTAssertFalse(context.viewModel.save())
+        context.viewModel.shortcut = KeyboardShortcut(
+            keyCode: UInt32(kVK_ANSI_K),
+            carbonModifiers: UInt32(cmdKey | optionKey)
+        )
+        XCTAssertNil(context.viewModel.errorMessage)
+        XCTAssertNil(context.viewModel.errorPane)
+    }
+
+    func testClearingOrRecordingScreenshotShortcutClearsScreenshotError() {
+        let context = makeContext()
+        context.viewModel.screenshotShortcut = context.viewModel.shortcut
+        XCTAssertFalse(context.viewModel.save())
+        XCTAssertEqual(context.viewModel.errorPane, .screenshot)
+
+        context.viewModel.clearScreenshotShortcut()
+        XCTAssertNil(context.viewModel.screenshotErrorMessage)
+        XCTAssertNil(context.viewModel.errorPane)
+
+        context.viewModel.screenshotShortcut = context.viewModel.shortcut
+        XCTAssertFalse(context.viewModel.save())
+        context.viewModel.screenshotShortcut = screenshotShortcut
+        XCTAssertNil(context.viewModel.screenshotErrorMessage)
+        XCTAssertNil(context.viewModel.errorPane)
     }
 
     // MARK: - スクリーンショット
@@ -475,6 +522,7 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertFalse(context.viewModel.save())
 
         XCTAssertNotNil(context.viewModel.screenshotErrorMessage)
+        XCTAssertEqual(context.viewModel.errorPane, .screenshot)
         XCTAssertNil(context.shortcutRegistrar.registrations[.captureScreenshot])
         XCTAssertNil(context.appPreferences.screenshotShortcut)
     }
@@ -498,6 +546,7 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertNil(context.appPreferences.screenshotShortcut)
         XCTAssertFalse(context.appPreferences.copyScreenshotToClipboard)
         XCTAssertNotNil(context.viewModel.screenshotErrorMessage)
+        XCTAssertEqual(context.viewModel.errorPane, .screenshot)
     }
 
     private func assertSavedSettingsAreUnchanged(

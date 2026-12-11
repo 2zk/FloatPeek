@@ -3,9 +3,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
-    private static let settingsSize = CGSize(width: 840, height: 720)
-    private static let foldersColumnWidth: CGFloat = 440
-    private static let detailsColumnWidth: CGFloat = 336
+    private static let settingsSize = CGSize(width: 640, height: 520)
+    /// ラベルと操作部品が離れすぎないよう、フォルダ以外のタブは内容の幅を抑える
+    private static let paneContentMaxWidth: CGFloat = 460
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var localization: LocalizationManager
@@ -13,6 +13,7 @@ struct SettingsView: View {
     @StateObject private var viewModel: SettingsViewModel
     @ObservedObject private var updateManager: UpdateManager
     @State private var draggedTabID: FolderTab.ID?
+    @State private var selectedPane: SettingsPane = .general
 
     init(viewModel: SettingsViewModel, updateManager: UpdateManager) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -21,17 +22,18 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 24) {
-                tabsSection
-                    .frame(width: Self.foldersColumnWidth)
-                    .frame(maxHeight: .infinity, alignment: .top)
+            SettingsPaneBar(
+                selectedPane: selectedPane,
+                errorPane: viewModel.errorPane,
+                onSelect: selectPane
+            )
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
 
-                detailsColumn
-                    .frame(width: Self.detailsColumnWidth)
-                    .frame(maxHeight: .infinity, alignment: .top)
-            }
-            .padding(20)
-            .frame(maxHeight: .infinity)
+            Divider()
+
+            paneContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             Divider()
 
@@ -42,45 +44,66 @@ struct SettingsView: View {
         .frame(width: Self.settingsSize.width, height: Self.settingsSize.height)
     }
 
-    private var detailsColumn: some View {
+    // MARK: - Panes
+
+    @ViewBuilder
+    private var paneContent: some View {
+        switch selectedPane {
+        case .general:
+            scrollablePane {
+                languageSection
+
+                Divider()
+
+                windowSection
+            }
+        case .folders:
+            tabsSection
+                .padding(20)
+        case .display:
+            scrollablePane {
+                displaySection
+            }
+        case .screenshot:
+            scrollablePane {
+                screenshotSection
+            }
+        case .updates:
+            scrollablePane {
+                UpdateSettingsSection(viewModel: viewModel, updateManager: updateManager)
+            }
+        }
+    }
+
+    /// 通常の文字サイズでは収まるが、文字を大きくしたときに崩れないようスクロールできるようにしておく
+    private func scrollablePane<Content: View>(
+        @ViewBuilder content: () -> Content
+    ) -> some View {
         ScrollView(.vertical) {
-            detailsContent
-                .padding(.trailing, 8)
+            VStack(alignment: .leading, spacing: 16) {
+                content()
+            }
+            .frame(maxWidth: Self.paneContentMaxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(20)
         }
     }
 
-    private var detailsContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            displaySection
-
-            Divider()
-
-            windowSection
-
-            Divider()
-
-            languageSection
-
-            Divider()
-
-            shortcutSection
-
-            Divider()
-
-            screenshotSection
-
-            Divider()
-
-            UpdateSettingsSection(viewModel: viewModel, updateManager: updateManager)
-        }
+    private func selectPane(_ pane: SettingsPane) {
+        commitPendingEdits()
+        selectedPane = pane
     }
+
+    /// 数値欄は確定するまで下書きへ反映されないので、タブ切り替えや保存の前に編集を終わらせる
+    private func commitPendingEdits() {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+
+    // MARK: - Sections
 
     private var tabsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(localization.localized("Tabs"))
-                    .font(.headline)
-
                 Spacer()
 
                 Button {
@@ -138,9 +161,6 @@ struct SettingsView: View {
 
     private var displaySection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(localization.localized("Display"))
-                .font(.headline)
-
             Toggle(
                 localization.localized("Scale images and PDFs with window width"),
                 isOn: $viewModel.scaleImagesWithWindow
@@ -148,6 +168,7 @@ struct SettingsView: View {
 
             Text(localization.localized("Displayed File Extensions"))
                 .font(.subheadline)
+                .padding(.top, 6)
 
             FileExtensionGroup(
                 title: localization.localized("Images and PDFs"),
@@ -165,6 +186,7 @@ struct SettingsView: View {
 
             Text(localization.localized("Quick Look Background"))
                 .font(.subheadline)
+                .padding(.top, 6)
 
             ColorPicker(
                 localization.localized("Background Color"),
@@ -179,11 +201,33 @@ struct SettingsView: View {
             Text(localization.localized("Window"))
                 .font(.headline)
 
+            Text(localization.localized("Show/Hide Shortcut"))
+                .font(.subheadline)
+            Text(localization.localized("Click the field, then press the shortcut to show or hide FloatPeek."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                ShortcutRecorderView(shortcut: $viewModel.shortcut)
+                    .frame(width: 200, height: 36)
+
+                Button(localization.localized("Restore Default")) {
+                    viewModel.restoreDefaultShortcut()
+                }
+            }
+
+            if let errorMessage = viewModel.errorMessage {
+                Text(errorMessage)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
             Toggle(
                 localization.localized("Automatically hide when inactive"),
                 isOn: $viewModel.autoHideEnabled
             )
             .toggleStyle(.checkbox)
+            .padding(.top, 6)
 
             HStack(spacing: 6) {
                 Text(localization.localized("Hide after"))
@@ -238,29 +282,10 @@ struct SettingsView: View {
         }
     }
 
-    private var shortcutSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(localization.localized("Global Shortcut"))
-                .font(.headline)
-            Text(localization.localized("Click the field, then press the shortcut to show or hide FloatPeek."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            ShortcutRecorderView(shortcut: $viewModel.shortcut)
-                .frame(width: 260, height: 48)
-
-            if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-        }
-    }
-
     private var screenshotSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(localization.localized("Screenshot"))
-                .font(.headline)
+            Text(localization.localized("Shortcut"))
+                .font(.subheadline)
             Text(localization.localized("Press the shortcut, then drag to capture an area. Esc cancels."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -283,20 +308,20 @@ struct SettingsView: View {
 
             Text(localization.localized("Screenshot Save Folder"))
                 .font(.subheadline)
+                .padding(.top, 6)
+
+            screenshotFolderLabel
 
             HStack(spacing: 8) {
-                screenshotFolderLabel
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
                 Button(localization.localized("Choose Folder…")) {
                     viewModel.chooseScreenshotFolder()
                 }
-            }
 
-            Button(localization.localized("Use Default")) {
-                viewModel.clearScreenshotFolder()
+                Button(localization.localized("Use Default")) {
+                    viewModel.clearScreenshotFolder()
+                }
+                .disabled(viewModel.screenshotFolderPath.isEmpty)
             }
-            .disabled(viewModel.screenshotFolderPath.isEmpty)
 
             HStack(spacing: 8) {
                 Text(localization.localized("File Format"))
@@ -311,9 +336,11 @@ struct SettingsView: View {
                 .labelsHidden()
                 .frame(width: 140)
             }
+            .padding(.top, 6)
 
             Text(localization.localized("File Name"))
                 .font(.subheadline)
+                .padding(.top, 6)
 
             HStack(spacing: 8) {
                 TextField("", text: $viewModel.screenshotFileNameTemplate)
@@ -342,6 +369,7 @@ struct SettingsView: View {
                 isOn: $viewModel.copyScreenshotToClipboard
             )
             .toggleStyle(.checkbox)
+            .padding(.top, 6)
         }
     }
 
@@ -360,19 +388,19 @@ struct SettingsView: View {
 
     private var actionButtons: some View {
         HStack {
-            Button(localization.localized("Restore Default")) {
-                viewModel.restoreDefaultShortcut()
-            }
-
             Spacer()
 
             Button(localization.localized("Cancel")) {
                 dismiss()
             }
+            .keyboardShortcut(.cancelAction)
 
             Button(localization.localized("Save")) {
+                commitPendingEdits()
                 if viewModel.save() {
                     dismiss()
+                } else if let errorPane = viewModel.errorPane {
+                    selectedPane = errorPane
                 }
             }
             .keyboardShortcut(.defaultAction)
@@ -400,6 +428,65 @@ struct SettingsView: View {
                 viewModel.quickLookBackgroundColor.blue = color.blueComponent
             }
         )
+    }
+}
+
+/// 設定画面上部のタブ。シート内の TabView ではアイコンやエラー印を出せないため独自に並べる
+private struct SettingsPaneBar: View {
+    @EnvironmentObject private var localization: LocalizationManager
+
+    let selectedPane: SettingsPane
+    let errorPane: SettingsPane?
+    let onSelect: (SettingsPane) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(SettingsPane.allCases) { pane in
+                paneButton(pane)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func paneButton(_ pane: SettingsPane) -> some View {
+        let isSelected = pane == selectedPane
+        let hasError = pane == errorPane
+        let title = localization.localized(pane.titleKey)
+
+        return Button {
+            onSelect(pane)
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: pane.systemImage)
+                    .font(.system(size: 18))
+                    .frame(height: 22)
+                    .overlay(alignment: .topTrailing) {
+                        if hasError {
+                            Image(systemName: "exclamationmark.circle.fill")
+                                .font(.system(size: 11))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, .red)
+                                .offset(x: 8, y: -4)
+                        }
+                    }
+
+                Text(title)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+            .frame(width: 100, height: 48)
+            .background {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isSelected ? Color.primary.opacity(0.1) : Color.clear)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(hasError ? "\(title), \(localization.localized("Has error"))" : title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -548,9 +635,6 @@ private struct UpdateSettingsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(localization.localized("Updates"))
-                .font(.headline)
-
             HStack {
                 Toggle(
                     localization.localized("Automatically check for updates"),

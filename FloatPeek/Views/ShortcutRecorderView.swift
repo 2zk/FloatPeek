@@ -74,6 +74,10 @@ final class ShortcutRecorderNSView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if passesThroughDialogKey(event) {
+            super.keyDown(with: event)
+            return
+        }
         captureShortcut(from: event)
     }
 
@@ -82,7 +86,21 @@ final class ShortcutRecorderNSView: NSView {
         guard window?.firstResponder === self else {
             return super.performKeyEquivalent(with: event)
         }
+        if passesThroughDialogKey(event) {
+            return super.performKeyEquivalent(with: event)
+        }
         captureShortcut(from: event)
+        return true
+    }
+
+    /// 修飾キーなしの Esc と Return は記録できないので、選択を外して画面のキャンセル・保存へ渡す
+    private func passesThroughDialogKey(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard modifiers.isEmpty,
+              [kVK_Escape, kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode)) else {
+            return false
+        }
+        window?.makeFirstResponder(nil)
         return true
     }
 

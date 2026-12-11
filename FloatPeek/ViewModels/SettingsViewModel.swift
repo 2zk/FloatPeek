@@ -20,9 +20,53 @@ protocol FolderChoosing {
 
 extension FolderManager: FolderChoosing {}
 
+/// 設定画面の上部タブ。並び順は表示順
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general
+    case folders
+    case display
+    case screenshot
+    case updates
+
+    var id: String { rawValue }
+
+    var titleKey: String {
+        switch self {
+        case .general:
+            return "General"
+        case .folders:
+            return "Tabs"
+        case .display:
+            return "Display"
+        case .screenshot:
+            return "Screenshot"
+        case .updates:
+            return "Updates"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .general:
+            return "gearshape"
+        case .folders:
+            return "folder"
+        case .display:
+            return "photo.on.rectangle"
+        case .screenshot:
+            return "camera.viewfinder"
+        case .updates:
+            return "arrow.triangle.2.circlepath"
+        }
+    }
+}
+
 @MainActor
 final class SettingsViewModel: ObservableObject {
-    @Published var shortcut: KeyboardShortcut
+    /// 記録し直したら前回の保存エラーは当てはまらないので消す
+    @Published var shortcut: KeyboardShortcut {
+        didSet { errorMessage = nil }
+    }
     @Published var language: AppLanguage
     @Published var scaleImagesWithWindow: Bool
     @Published var displayedFileExtensions: Set<String>
@@ -31,7 +75,9 @@ final class SettingsViewModel: ObservableObject {
     @Published var autoHideDelaySeconds: Int
     @Published var automaticallyChecksForUpdates: Bool
     @Published var updateCheckFrequency: UpdateCheckFrequency
-    @Published var screenshotShortcut: KeyboardShortcut?
+    @Published var screenshotShortcut: KeyboardShortcut? {
+        didSet { screenshotErrorMessage = nil }
+    }
     @Published var screenshotFolderPath: String
     @Published var copyScreenshotToClipboard: Bool
     @Published var screenshotFileFormat: ScreenshotFileFormat
@@ -40,6 +86,17 @@ final class SettingsViewModel: ObservableObject {
     @Published var tabs: [FolderTab]
     @Published var selectedTabID: FolderTab.ID?
     @Published private(set) var errorMessage: String?
+
+    /// 保存に失敗した項目があるタブ。なければ nil
+    var errorPane: SettingsPane? {
+        if errorMessage != nil {
+            return .general
+        }
+        if screenshotErrorMessage != nil {
+            return .screenshot
+        }
+        return nil
+    }
 
     var canReloadCurrentTab: Bool {
         tabManager.selectedTab?.folderURL != nil
@@ -180,12 +237,10 @@ final class SettingsViewModel: ObservableObject {
 
     func clearScreenshotShortcut() {
         screenshotShortcut = nil
-        screenshotErrorMessage = nil
     }
 
     func restoreDefaultShortcut() {
         shortcut = AppSettings.defaultShortcut
-        errorMessage = nil
     }
 
     func setDisplayedFileExtensions(

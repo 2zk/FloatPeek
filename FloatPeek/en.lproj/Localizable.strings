@@ -49,7 +49,7 @@
 "System Default" = "System Default";
 "English" = "English";
 "Japanese" = "Japanese";
-"Global Shortcut" = "Global Shortcut";
+"Show/Hide Shortcut" = "Show/Hide Shortcut";
 "Click the field, then press the shortcut to show or hide FloatPeek." = "Click the field, then press the shortcut to show or hide FloatPeek.";
 "Restore Default" = "Restore Default";
 "Cancel" = "Cancel";
@@ -126,7 +126,7 @@
 "File Format" = "File Format";
 "Use {date}, {time} and {seq} (number)." = "Use {date}, {time} and {seq} (number).";
 "Example: %@" = "Example: %@";
-"This shortcut is already used to show or hide FloatPeek." = "This shortcut is already used to show or hide FloatPeek.";
+"This shortcut is already used to show or hide FloatPeek." = "This shortcut is already used to show or hide FloatPeek (General settings).";
 "Screen Recording permission is required" = "Screen Recording permission is required";
 "Allow FloatPeek in System Settings > Privacy & Security > Screen Recording, then try again. You may need to restart FloatPeek." = "Allow FloatPeek in System Settings > Privacy & Security > Screen Recording, then try again. You may need to restart FloatPeek.";
 "Open System Settings" = "Open System Settings";
@@ -134,3 +134,6 @@
 "The screenshot could not be saved to %@." = "The screenshot could not be saved to %@.";
 "Could not capture the screen." = "Could not capture the screen.";
 "The image was copied to the clipboard instead." = "The image was copied to the clipboard instead.";
+"General" = "General";
+"Shortcut" = "Shortcut";
+"Has error" = "Has error";

@@ -355,7 +355,7 @@ Command + Shift + 1
 
 設定保存時は、まず新しいショートカットの登録を試す。登録に失敗した場合は既存登録を復元し、下書き中の他設定も保存しない。起動時の登録失敗は警告ダイアログを表示する。
 
-`Restore Default` はショートカットだけを初期値へ戻す。
+設定画面の General タブにある `Restore Default` は、表示／非表示のショートカットだけを初期値へ戻す。
 
 ## 3.14 ウィンドウ
 
@@ -452,24 +452,35 @@ System Default では macOS の優先言語から英語または日本語を選�
 
 ## 4.3 設定画面
 
-メニューバーの `Settings…` または `Command+,` で表示する。サイズは 840 × 720pt。
+メニューバーの `Settings…` または `Command+,` で表示する。サイズは 640 × 520pt。
 
-画面上部は2カラムで構成する。
+画面は上から順に、タブバー、選択中タブの内容、Actions で構成する。
 
-- 左カラム: フォルダ設定。登録件数が表示領域を超える場合は一覧だけを縦スクロールする
-- 右カラム: Display、Window、Language、Global Shortcut、Updates
-- 画面全体はスクロールしない
-- Actions は両カラムの下部へ固定する
+- タブバーはアイコンとラベルを並べ、選択中のタブを強調する
+- 開くたびに General タブを表示する
+- タブを切り替えても下書きは保持し、`Save` まで反映しない。切り替える前に入力中の欄を確定する
+- 通常の文字サイズでは各タブがスクロールせずに収まる。Folders タブは一覧だけを縦スクロールする
+- Folders 以外のタブは内容の幅を 460pt までに抑えて中央に置く
+- Actions はタブの下部へ固定する
 
-セクション:
+タブ（表示順）:
 
-1. Folders
-2. Display
-3. Window
-4. Language
-5. Global Shortcut
-6. Updates
-7. Actions
+| タブ | アイコン | 内容 |
+|---|---|---|
+| General（一般） | `gearshape` | Language、Window |
+| Folders（フォルダ） | `folder` | フォルダ設定 |
+| Display（表示） | `photo.on.rectangle` | 画像表示、拡張子、Quick Look 背景色 |
+| Screenshot（スクリーンショット） | `camera.viewfinder` | スクリーンショット |
+| Updates（アップデート） | `arrow.triangle.2.circlepath` | アップデート、バージョン |
+
+ショートカットは機能ごとに置く。表示／非表示は General、スクリーンショットは Screenshot に置く。
+
+General:
+
+- `Language`
+- `Show/Hide Shortcut`（記録欄と `Restore Default`）
+- `Automatically hide when inactive`
+- 非表示までの秒数（数値入力とステッパー、1〜600秒。無効時は操作不可）
 
 Folders:
 
@@ -487,19 +498,32 @@ Display:
 - `Scale images and PDFs with window width`
 - 「画像・PDF」と「その他のファイル」に分けた4列の拡張子チェックボックス
 - 各グループの全拡張子を一括で選択・解除する操作
+- Quick Look の背景色
 
-Window:
+Screenshot:
 
-- `Automatically hide when inactive`
-- 非表示までの秒数（数値入力とステッパー、1〜600秒。無効時は操作不可）
+- ショートカット（記録欄と `Clear`）
+- 保存先フォルダ（`Choose Folder…` と `Use Default`）
+- ファイル形式
+- ファイル名の書式（`Use Default`、使える置換文字の説明、例）
+- `Copy to clipboard when saving`
+
+Updates:
+
+- `Automatically check for updates` と確認頻度
+- `Check Now`
+- 最終確認日時
+- バージョン
+- リポジトリへのリンク
 
 Actions:
 
-- `Restore Default`
-- `Cancel`
-- `Save`
+- `Cancel`（`Esc`。下書きを確認なしで破棄して閉じる）
+- `Save`（default action）
 
-`Save` は default action とする。ショートカット検証または登録に失敗した場合は画面を閉じず、エラーメッセージを表示する。
+ショートカットの記録欄を選んでいるときも、修飾キーなしの `Esc` と `Return` は記録せず、それぞれ `Cancel` と `Save` として扱う。
+
+ショートカットの検証または登録に失敗した場合は画面を閉じない。エラーのあるタブへ自動で切り替えてエラーメッセージを表示し、タブバーのそのタブにエラー印を付ける。表示／非表示のエラーは General、スクリーンショットのエラーは Screenshot に表示する。ショートカットを記録し直すか、`Restore Default` または `Clear` を押すと、エラーメッセージと印を消す。
 
 ## 4.4 コンテキストメニュー
 
