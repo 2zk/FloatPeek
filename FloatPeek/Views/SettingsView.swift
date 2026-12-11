@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
-    private static let settingsSize = CGSize(width: 640, height: 520)
+    private static let settingsSize = CGSize(width: 640, height: 600)
     /// ラベルと操作部品が離れすぎないよう、フォルダ以外のタブは内容の幅を抑える
     private static let paneContentMaxWidth: CGFloat = 460
 
@@ -15,8 +15,9 @@ struct SettingsView: View {
     @State private var draggedTabID: FolderTab.ID?
     @State private var selectedPane: SettingsPane = .general
 
-    init(viewModel: SettingsViewModel, updateManager: UpdateManager) {
-        _viewModel = StateObject(wrappedValue: viewModel)
+    /// シートの再描画のたびに ViewModel を作り直さないよう、最初の1回だけ評価する
+    init(viewModel: @autoclosure @escaping () -> SettingsViewModel, updateManager: UpdateManager) {
+        _viewModel = StateObject(wrappedValue: viewModel())
         _updateManager = ObservedObject(wrappedValue: updateManager)
     }
 
@@ -42,6 +43,14 @@ struct SettingsView: View {
                 .padding(.vertical, 12)
         }
         .frame(width: Self.settingsSize.width, height: Self.settingsSize.height)
+        .onDisappear {
+            // 記録中に閉じても、止めたショートカットを必ず戻す
+            viewModel.setRecordingShortcut(false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // システム設定で許可してから戻ってきたときに表示を更新する
+            viewModel.refreshScreenCapturePermission()
+        }
     }
 
     // MARK: - Panes
@@ -52,9 +61,7 @@ struct SettingsView: View {
         case .general:
             scrollablePane {
                 languageSection
-
-                Divider()
-
+                toggleShortcutSection
                 windowSection
             }
         case .folders:
@@ -66,7 +73,11 @@ struct SettingsView: View {
             }
         case .screenshot:
             scrollablePane {
-                screenshotSection
+                screenRecordingSection
+                screenshotShortcutSection
+                screenshotFolderSection
+                screenshotFileSection
+                afterCaptureSection
             }
         case .updates:
             scrollablePane {
@@ -80,13 +91,32 @@ struct SettingsView: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 content()
             }
             .frame(maxWidth: Self.paneContentMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
             .padding(20)
         }
+    }
+
+    /// 見出しと中身のまとまり。全タブで見出しの大きさをそろえる
+    private func settingsGroup<Content: View>(
+        _ titleKey: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(localization.localized(titleKey))
+                .font(.headline)
+            content()
+        }
+    }
+
+    private func caption(_ text: String, color: Color = .secondary) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func selectPane(_ pane: SettingsPane) {
@@ -104,6 +134,8 @@ struct SettingsView: View {
     private var tabsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
+                caption(localization.localized("The selected folder is shown in the list."))
+
                 Spacer()
 
                 Button {
@@ -146,88 +178,93 @@ struct SettingsView: View {
                 }
                 .frame(maxHeight: .infinity)
             }
-
-            Button {
-                viewModel.reloadCurrentTab()
-            } label: {
-                Label(
-                    localization.localized("Reload Current Tab"),
-                    systemImage: "arrow.clockwise"
-                )
-            }
-            .disabled(!viewModel.canReloadCurrentTab)
         }
     }
 
     private var displaySection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Toggle(
-                localization.localized("Scale images and PDFs with window width"),
-                isOn: $viewModel.scaleImagesWithWindow
-            )
+        VStack(alignment: .leading, spacing: 14) {
+            settingsGroup("Display") {
+                Toggle(
+                    localization.localized("Scale images and PDFs with window width"),
+                    isOn: $viewModel.scaleImagesWithWindow
+                )
+            }
 
-            Text(localization.localized("Displayed File Extensions"))
-                .font(.subheadline)
-                .padding(.top, 6)
+            settingsGroup("Displayed File Extensions") {
+                FileExtensionGroup(
+                    title: localization.localized("Images and PDFs"),
+                    fileExtensions: AppSettings.thumbnailFileExtensions,
+                    displayedFileExtensions: viewModel.displayedFileExtensions,
+                    onChange: viewModel.setDisplayedFileExtensions
+                )
 
-            FileExtensionGroup(
-                title: localization.localized("Images and PDFs"),
-                fileExtensions: AppSettings.thumbnailFileExtensions,
-                displayedFileExtensions: viewModel.displayedFileExtensions,
-                onChange: viewModel.setDisplayedFileExtensions
-            )
+                FileExtensionGroup(
+                    title: localization.localized("Other Files"),
+                    fileExtensions: AppSettings.iconFileExtensions,
+                    displayedFileExtensions: viewModel.displayedFileExtensions,
+                    onChange: viewModel.setDisplayedFileExtensions
+                )
+            }
 
-            FileExtensionGroup(
-                title: localization.localized("Other Files"),
-                fileExtensions: AppSettings.iconFileExtensions,
-                displayedFileExtensions: viewModel.displayedFileExtensions,
-                onChange: viewModel.setDisplayedFileExtensions
-            )
-
-            Text(localization.localized("Quick Look Background"))
-                .font(.subheadline)
-                .padding(.top, 6)
-
-            ColorPicker(
-                localization.localized("Background Color"),
-                selection: quickLookBackgroundColorBinding,
-                supportsOpacity: false
-            )
+            settingsGroup("Quick Look Background") {
+                ColorPicker(
+                    localization.localized("Background Color"),
+                    selection: quickLookBackgroundColorBinding,
+                    supportsOpacity: false
+                )
+            }
         }
     }
 
-    private var windowSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(localization.localized("Window"))
-                .font(.headline)
+    private var languageSection: some View {
+        settingsGroup("Language") {
+            HStack(spacing: 8) {
+                Picker(
+                    localization.localized("Language"),
+                    selection: $viewModel.language
+                ) {
+                    ForEach(AppLanguage.allCases) { language in
+                        Text(language.displayName).tag(language)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 180)
 
-            Text(localization.localized("Show/Hide Shortcut"))
-                .font(.subheadline)
-            Text(localization.localized("Click the field, then press the shortcut to show or hide FloatPeek."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var toggleShortcutSection: some View {
+        settingsGroup("Show/Hide Shortcut") {
+            caption(localization.localized("Click the field, then press the shortcut to show or hide FloatPeek."))
 
             HStack(spacing: 8) {
-                ShortcutRecorderView(shortcut: $viewModel.shortcut)
-                    .frame(width: 200, height: 36)
+                ShortcutRecorderView(
+                    shortcut: $viewModel.shortcut,
+                    label: localization.localized("Show/Hide Shortcut"),
+                    onRecordingChange: viewModel.setRecordingShortcut
+                )
+                .frame(width: 200, height: 36)
 
-                Button(localization.localized("Restore Default")) {
+                Button(localization.localized("Reset to Default")) {
                     viewModel.restoreDefaultShortcut()
                 }
             }
 
             if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                caption(errorMessage, color: .red)
             }
+        }
+    }
 
+    private var windowSection: some View {
+        settingsGroup("Window") {
             Toggle(
                 localization.localized("Automatically hide when inactive"),
                 isOn: $viewModel.autoHideEnabled
             )
             .toggleStyle(.checkbox)
-            .padding(.top, 6)
 
             HStack(spacing: 6) {
                 Text(localization.localized("Hide after"))
@@ -262,37 +299,45 @@ struct SettingsView: View {
         )
     }
 
-    private var languageSection: some View {
-        HStack {
-            Text(localization.localized("Language"))
-                .font(.headline)
+    private var screenRecordingSection: some View {
+        settingsGroup("Screen Recording") {
+            if viewModel.hasScreenCapturePermission {
+                Label(localization.localized("Allowed"), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else {
+                HStack(spacing: 8) {
+                    Label(
+                        localization.localized("Not allowed. FloatPeek cannot capture the screen."),
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(.orange)
 
-            Spacer()
+                    Spacer(minLength: 0)
 
-            Picker(
-                localization.localized("Language"),
-                selection: $viewModel.language
-            ) {
-                ForEach(AppLanguage.allCases) { language in
-                    Text(language.displayName).tag(language)
+                    Button(localization.localized("Allow…")) {
+                        viewModel.requestScreenCapturePermission()
+                    }
                 }
+                caption(localization.localized("You may need to restart FloatPeek after allowing."))
             }
-            .labelsHidden()
-            .frame(width: 180)
         }
     }
 
-    private var screenshotSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(localization.localized("Shortcut"))
-                .font(.subheadline)
-            Text(localization.localized("Press the shortcut, then drag to capture an area. Esc cancels."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    private var screenshotShortcutSection: some View {
+        settingsGroup("Shortcut") {
+            caption(
+                viewModel.screenshotShortcut == nil
+                    ? localization.localized("No shortcut is set. Set one to capture with FloatPeek.")
+                    : localization.localized("Press the shortcut, then drag to capture an area. Esc cancels.")
+            )
 
             HStack(spacing: 8) {
-                ShortcutRecorderView(optionalShortcut: $viewModel.screenshotShortcut)
-                    .frame(width: 200, height: 36)
+                ShortcutRecorderView(
+                    optionalShortcut: $viewModel.screenshotShortcut,
+                    label: localization.localized("Screenshot Shortcut"),
+                    onRecordingChange: viewModel.setRecordingShortcut
+                )
+                .frame(width: 200, height: 36)
 
                 Button(localization.localized("Clear")) {
                     viewModel.clearScreenshotShortcut()
@@ -301,15 +346,13 @@ struct SettingsView: View {
             }
 
             if let screenshotErrorMessage = viewModel.screenshotErrorMessage {
-                Text(screenshotErrorMessage)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                caption(screenshotErrorMessage, color: .red)
             }
+        }
+    }
 
-            Text(localization.localized("Screenshot Save Folder"))
-                .font(.subheadline)
-                .padding(.top, 6)
-
+    private var screenshotFolderSection: some View {
+        settingsGroup("Screenshot Save Folder") {
             screenshotFolderLabel
 
             HStack(spacing: 8) {
@@ -317,15 +360,38 @@ struct SettingsView: View {
                     viewModel.chooseScreenshotFolder()
                 }
 
-                Button(localization.localized("Use Default")) {
+                Button(localization.localized("Reset to Default")) {
                     viewModel.clearScreenshotFolder()
                 }
                 .disabled(viewModel.screenshotFolderPath.isEmpty)
             }
 
+            if let warning = viewModel.screenshotFolderWarning {
+                caption(warning, color: .orange)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var screenshotFolderLabel: some View {
+        if viewModel.screenshotFolderPath.isEmpty {
+            // 実際に保存するフォルダはポインタを乗せると分かる
+            Text(localization.localized("Current folder (or Desktop)"))
+                .foregroundStyle(.secondary)
+                .help(viewModel.defaultScreenshotFolderPath)
+        } else {
+            Text(viewModel.screenshotFolderPath)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(viewModel.screenshotFolderPath)
+        }
+    }
+
+    private var screenshotFileSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Text(localization.localized("File Format"))
-                    .font(.subheadline)
+                    .font(.headline)
 
                 Picker(localization.localized("File Format"), selection: $viewModel.screenshotFileFormat) {
                     ForEach(ScreenshotFileFormat.allCases) { format in
@@ -336,53 +402,48 @@ struct SettingsView: View {
                 .labelsHidden()
                 .frame(width: 140)
             }
-            .padding(.top, 6)
 
-            Text(localization.localized("File Name"))
-                .font(.subheadline)
-                .padding(.top, 6)
-
-            HStack(spacing: 8) {
-                TextField("", text: $viewModel.screenshotFileNameTemplate)
+            settingsGroup("File Name Format") {
+                HStack(spacing: 8) {
+                    TextField(
+                        localization.localized("File Name Format"),
+                        text: $viewModel.screenshotFileNameTemplate
+                    )
+                    .labelsHidden()
                     .textFieldStyle(.roundedBorder)
 
-                Button(localization.localized("Use Default")) {
-                    viewModel.resetScreenshotFileNameTemplate()
+                    Button(localization.localized("Reset to Default")) {
+                        viewModel.resetScreenshotFileNameTemplate()
+                    }
+                    .disabled(viewModel.isDefaultScreenshotFileNameTemplate)
                 }
-                .disabled(viewModel.isDefaultScreenshotFileNameTemplate)
-            }
 
-            Text(localization.localized("Use {date}, {time} and {seq} (number)."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            let preview = viewModel.screenshotFileNamePreview()
-            Text(localization.localizedFormat("Example: %@", preview))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                let preview = viewModel.screenshotFileNamePreview()
+                caption(
+                    localization.localized("Use {date}, {time} and {seq} (number).")
+                        + "  "
+                        + localization.localizedFormat("Example: %@", preview)
+                )
+                .lineLimit(2)
                 .truncationMode(.middle)
                 .help(preview)
+            }
+        }
+    }
 
+    private var afterCaptureSection: some View {
+        settingsGroup("After Capture") {
             Toggle(
                 localization.localized("Copy to clipboard when saving"),
                 isOn: $viewModel.copyScreenshotToClipboard
             )
             .toggleStyle(.checkbox)
-            .padding(.top, 6)
-        }
-    }
 
-    @ViewBuilder
-    private var screenshotFolderLabel: some View {
-        if viewModel.screenshotFolderPath.isEmpty {
-            Text(localization.localized("First folder tab (or Desktop)"))
-                .foregroundStyle(.secondary)
-        } else {
-            Text(viewModel.screenshotFolderPath)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(viewModel.screenshotFolderPath)
+            Toggle(
+                localization.localized("Open in editor after capture"),
+                isOn: $viewModel.openEditorAfterScreenshot
+            )
+            .toggleStyle(.checkbox)
         }
     }
 
@@ -441,12 +502,15 @@ private struct SettingsPaneBar: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(SettingsPane.allCases) { pane in
+            ForEach(Array(SettingsPane.allCases.enumerated()), id: \.element) { index, pane in
                 paneButton(pane)
+                    // ⌘1〜⌘5 で切り替える
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(localization.localized("Settings sections"))
     }
 
     private func paneButton(_ pane: SettingsPane) -> some View {
@@ -542,6 +606,8 @@ private struct TabSettingsRow: View {
                 }
                 .buttonStyle(.plain)
                 .help(localization.localized("Show this tab"))
+                .accessibilityLabel(localization.localized("Show this tab"))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
 
                 TextField(localization.localized("Tab Name"), text: $tab.name)
 
@@ -551,6 +617,7 @@ private struct TabSettingsRow: View {
                     Image(systemName: "xmark")
                 }
                 .help(localization.localized("Remove Tab"))
+                .accessibilityLabel(localization.localizedFormat("Remove %@", tab.displayName))
             }
 
             Text(
@@ -635,14 +702,22 @@ private struct UpdateSettingsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            Text(localization.localized("Updates"))
+                .font(.headline)
+
+            if PoCBranding.isEnabled {
+                // PoC 版は main 版の更新で置き換わらないよう、更新の確認を止めている
+                Text(localization.localized("Update checks are disabled in this PoC build."))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+
+            HStack(spacing: 8) {
                 Toggle(
                     localization.localized("Automatically check for updates"),
                     isOn: $viewModel.automaticallyChecksForUpdates
                 )
                 .toggleStyle(.checkbox)
-
-                Spacer()
 
                 Picker(
                     localization.localized("Update Check Frequency"),
@@ -655,7 +730,10 @@ private struct UpdateSettingsSection: View {
                 .labelsHidden()
                 .frame(width: 110)
                 .disabled(!viewModel.automaticallyChecksForUpdates)
+
+                Spacer(minLength: 0)
             }
+            .disabled(PoCBranding.isEnabled)
 
             Button(localization.localized("Check Now")) {
                 updateManager.checkForUpdates()

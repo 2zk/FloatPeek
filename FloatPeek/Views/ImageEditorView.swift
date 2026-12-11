@@ -3,6 +3,7 @@ import SwiftUI
 struct ImageEditorView: View {
     @ObservedObject var document: AnnotationDocument
     let onCopy: () -> Void
+    let onCopyAndClose: () -> Void
     let onSave: () -> Void
     let onClose: () -> Void
 
@@ -19,6 +20,7 @@ struct ImageEditorView: View {
             AnnotationCanvasView(
                 document: document,
                 onCopy: onCopy,
+                onCopyAndClose: onCopyAndClose,
                 onSave: onSave,
                 onClose: onClose
             )
@@ -35,6 +37,12 @@ struct ImageEditorView: View {
                 }
             }
             .animation(.easeOut(duration: 0.2), value: document.statusMessage)
+            .onChange(of: document.statusMessage) { _, message in
+                // 画面の上部に一時的に出す案内は、VoiceOver でも読み上げる
+                if let message {
+                    AccessibilityNotification.Announcement(message).post()
+                }
+            }
 
             Divider()
 
@@ -60,6 +68,8 @@ struct ImageEditorView: View {
                     colorButton(color)
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(localized("Color"))
 
             Divider()
                 .frame(height: 20)
@@ -89,6 +99,7 @@ struct ImageEditorView: View {
             }
             .disabled(!document.canUndo)
             .help("\(localized("Undo")) (⌘Z)")
+            .accessibilityLabel(localized("Undo"))
 
             Button {
                 document.redo()
@@ -97,6 +108,7 @@ struct ImageEditorView: View {
             }
             .disabled(!document.canRedo)
             .help("\(localized("Redo")) (⇧⌘Z)")
+            .accessibilityLabel(localized("Redo"))
         }
         .controlSize(.regular)
     }
@@ -122,6 +134,8 @@ struct ImageEditorView: View {
         }
         .buttonStyle(.plain)
         .help("\(localized(tool.titleKey)) (\(tool.shortcutKey))")
+        .accessibilityLabel(localized(tool.titleKey))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func colorButton(_ color: AnnotationColor) -> some View {
@@ -140,12 +154,14 @@ struct ImageEditorView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help("\(localized("Color")) (\(color.shortcutKey))")
+        .help("\(localized(color.titleKey)) (\(color.shortcutKey))")
+        .accessibilityLabel(localized(color.titleKey))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var bottomBar: some View {
         HStack(spacing: 10) {
-            Text(localized("Drag to draw. Drag an annotation to move it. Delete removes it."))
+            Text(localized(document.hintKey))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -154,11 +170,16 @@ struct ImageEditorView: View {
             Spacer(minLength: 8)
 
             Button(action: onSave) {
-                Text("\(localized("Save Copy"))  ⌘S")
+                // 撮影直後の画像は元ファイルへ上書きするので「保存」にする
+                Text("\(localized(document.saveMode == .overwriteSource ? "Save" : "Save Copy"))  ⌘S")
             }
 
             Button(action: onCopy) {
                 Text("\(localized("Copy Image"))  ⌘C")
+            }
+
+            Button(action: onCopyAndClose) {
+                Text("\(localized("Copy & Close"))  ⌘↩")
             }
             .buttonStyle(.borderedProminent)
             .tint(PoCBranding.isEnabled ? PoCBranding.tint : .accentColor)

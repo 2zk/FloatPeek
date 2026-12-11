@@ -51,7 +51,6 @@
 "Japanese" = "日本語";
 "Show/Hide Shortcut" = "表示／非表示ショートカット";
 "Click the field, then press the shortcut to show or hide FloatPeek." = "入力欄をクリックし、FloatPeekの表示／非表示に使うショートカットを押してください。";
-"Restore Default" = "デフォルトに戻す";
 "Cancel" = "キャンセル";
 "Save" = "保存";
 "Unsupported shortcut." = "対応していないショートカットです。";
@@ -85,7 +84,6 @@
 "Add a tab in Settings." = "設定でフォルダを追加してください。";
 "Choose a folder for this tab in Settings." = "設定でフォルダを選択してください。";
 "Add Tab" = "フォルダを追加";
-"Reload Current Tab" = "現在のフォルダを再読み込み";
 "Show this tab" = "このフォルダを表示";
 "Tab Name" = "フォルダ名";
 "Choose Folder…" = "フォルダを選択…";
@@ -115,13 +113,10 @@
 "Could not copy the image." = "画像をコピーできませんでした。";
 "Could not save the image." = "画像を保存できませんでした。";
 "Could not open the image." = "画像を開けませんでした。";
-"Drag to draw. Drag an annotation to move it. Delete removes it." = "ドラッグで描画、注釈をドラッグで移動、Delete で削除";
 "Screenshot" = "スクリーンショット";
 "Press the shortcut, then drag to capture an area. Esc cancels." = "ショートカットを押してから、ドラッグで範囲を選んで撮影します。Esc でキャンセルします。";
-"Clear" = "クリア";
+"Clear" = "消去";
 "Screenshot Save Folder" = "保存先";
-"First folder tab (or Desktop)" = "最初のフォルダタブ（なければデスクトップ）";
-"Use Default" = "既定に戻す";
 "Copy to clipboard when saving" = "保存と同時にクリップボードへコピー";
 "File Format" = "ファイル形式";
 "Use {date}, {time} and {seq} (number)." = "{date} 日付、{time} 時刻、{seq} 連番 を使えます。";
@@ -137,3 +132,45 @@
 "General" = "一般";
 "Shortcut" = "ショートカット";
 "Has error" = "エラーがあります";
+
+/* 注釈エディタ */
+"Filled Rectangle" = "塗りつぶし";
+"Number" = "番号";
+"Copy & Close" = "コピーして閉じる";
+"Annotations not copied. Press Esc again to discard." = "注釈はまだコピーされていません。もう一度 Esc で破棄します";
+"The image could not be saved to %@." = "%@ に保存できませんでした。";
+"Discard annotations and open another image?" = "注釈を破棄して別の画像を開きますか？";
+"Discard and Open" = "破棄して開く";
+"Red" = "赤";
+"Yellow" = "黄";
+"Blue" = "青";
+"Green" = "緑";
+"Black" = "黒";
+"Image with annotations" = "注釈付きの画像";
+"Return to finish · Esc to cancel" = "Return で確定 ・ Esc で取り消し";
+"Return to edit text · Delete to remove · Esc to deselect" = "Return で文字を編集 ・ Delete で削除 ・ Esc で選択解除";
+"Drag to move · Delete to remove · Esc to deselect" = "ドラッグで移動 ・ Delete で削除 ・ Esc で選択解除";
+"Click to place · ⌘↩ to copy and close · Esc to close" = "クリックで配置 ・ ⌘↩ でコピーして閉じる ・ Esc で閉じる";
+"Drag to draw · ⌘↩ to copy and close · Esc to close" = "ドラッグで描画 ・ ⌘↩ でコピーして閉じる ・ Esc で閉じる";
+
+/* 設定画面・撮影の改良 */
+"Type shortcut…" = "ショートカットを入力…";
+"Reset to Default" = "既定に戻す";
+"Not set" = "未設定";
+"Screenshot Shortcut" = "スクリーンショットのショートカット";
+"Press Space to record a new shortcut. Press Esc to cancel." = "スペースキーで新しいショートカットの記録を始めます。Esc でキャンセルします。";
+"No shortcut is set. Set one to capture with FloatPeek." = "ショートカットが未設定です。FloatPeek で撮影するには設定してください。";
+"Current folder (or Desktop)" = "表示中のフォルダ（なければデスクトップ）";
+"This folder does not exist. Screenshots cannot be saved until you choose another folder." = "このフォルダは見つかりません。別のフォルダを選ぶまで保存できません。";
+"File Name Format" = "ファイル名の書式";
+"After Capture" = "撮影後";
+"Open in editor after capture" = "撮影後にエディタで開く";
+"Screen Recording" = "画面収録";
+"Allowed" = "許可されています";
+"Not allowed. FloatPeek cannot capture the screen." = "許可されていません。画面を撮影できません。";
+"Allow…" = "許可…";
+"You may need to restart FloatPeek after allowing." = "許可したあと、FloatPeek の再起動が必要な場合があります。";
+"Update checks are disabled in this PoC build." = "この PoC 版ではアップデートの確認を止めています。";
+"The selected folder is shown in the list." = "選択したフォルダが一覧に表示されます。";
+"Remove %@" = "「%@」を削除";
+"Settings sections" = "設定の項目";

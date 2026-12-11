@@ -152,6 +152,114 @@ final class AnnotatedImageExporterTests: XCTestCase {
         XCTAssertEqual(document.metrics.imageSize, CGSize(width: 30, height: 20))
     }
 
+    func testOutputURLDoesNotStackEditedSuffix() {
+        let folder = URL(fileURLWithPath: "/shots")
+        let existing: Set<String> = ["a-edited.png", "a-edited-2.png"]
+        let exists: (URL) -> Bool = { existing.contains($0.lastPathComponent) }
+
+        XCTAssertEqual(
+            AnnotatedImageExporter.outputURL(for: folder.appendingPathComponent("a-edited.png"), fileExists: exists).lastPathComponent,
+            "a-edited-3.png"
+        )
+        XCTAssertEqual(
+            AnnotatedImageExporter.outputURL(for: folder.appendingPathComponent("a-edited-2.png"), fileExists: { _ in false }).lastPathComponent,
+            "a-edited.png"
+        )
+        XCTAssertEqual(
+            AnnotatedImageExporter.outputURL(for: folder.appendingPathComponent("-edited.png"), fileExists: { _ in false }).lastPathComponent,
+            "-edited-edited.png"
+        )
+    }
+
+    func testSaveAndCopyKeepDPI() throws {
+        let source = temporaryDirectory.appendingPathComponent("shot.png")
+        try Data("original".utf8).write(to: source)
+        let image = TestImages.solid(width: 20, height: 10)
+
+        let saved = try AnnotatedImageExporter.save(image, nextTo: source, dpi: 144)
+        XCTAssertEqual(AnnotationDocument.loadDPI(at: saved), 144)
+
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("FloatPeekTests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        XCTAssertTrue(AnnotatedImageExporter.copyToPasteboard(image, dpi: 144, pasteboard: pasteboard))
+
+        XCTAssertEqual(try dpi(of: XCTUnwrap(pasteboard.data(forType: .png))), 144)
+        XCTAssertEqual(try dpi(of: XCTUnwrap(pasteboard.data(forType: .tiff))), 144, accuracy: 0.5)
+    }
+
+    func testCopyWithoutDPIKeepsPreviousBehavior() throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("FloatPeekTests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        XCTAssertTrue(AnnotatedImageExporter.copyToPasteboard(TestImages.solid(width: 8, height: 8), pasteboard: pasteboard))
+
+        let pngDPI = try dpiIfPresent(of: XCTUnwrap(pasteboard.data(forType: .png)))
+        XCTAssertTrue(pngDPI == nil || pngDPI == 72)
+        let tiff = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(pasteboard.data(forType: .tiff))))
+        XCTAssertEqual(tiff.size.width, 8)
+    }
+
+    func testOverwriteKeepsFormatAndDPI() throws {
+        let png = temporaryDirectory.appendingPathComponent("shot.png")
+        let jpg = temporaryDirectory.appendingPathComponent("shot.JPG")
+        try Data("original".utf8).write(to: png)
+        try Data("original".utf8).write(to: jpg)
+        let image = TestImages.solid(width: 20, height: 10)
+
+        try AnnotatedImageExporter.overwrite(image, at: png, dpi: 144)
+        try AnnotatedImageExporter.overwrite(image, at: jpg, dpi: 144)
+
+        XCTAssertEqual(try type(of: Data(contentsOf: png)), UTType.png.identifier)
+        XCTAssertEqual(try type(of: Data(contentsOf: jpg)), UTType.jpeg.identifier)
+        XCTAssertEqual(AnnotationDocument.loadDPI(at: png), 144)
+        XCTAssertEqual(AnnotationDocument.loadDPI(at: jpg), 144)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: temporaryDirectory.path).count, 2)
+    }
+
+    func testFileFormatForExtension() {
+        XCTAssertEqual(AnnotatedImageExporter.fileFormat(forExtension: "PNG"), .png)
+        XCTAssertEqual(AnnotatedImageExporter.fileFormat(forExtension: "jpeg"), .jpeg)
+        XCTAssertEqual(AnnotatedImageExporter.fileFormat(forExtension: "jpg"), .jpeg)
+        XCTAssertNil(AnnotatedImageExporter.fileFormat(forExtension: "heic"))
+    }
+
+    func testFilledRectangleIsOpaque() throws {
+        let image = TestImages.solid(width: 100, height: 100)
+        let metrics = AnnotationMetrics(imageSize: CGSize(width: 100, height: 100))
+        let fill = Annotation(
+            kind: .filledRectangle,
+            start: CGPoint(x: 20, y: 20),
+            end: CGPoint(x: 80, y: 80),
+            color: .black,
+            strokeWidth: .medium
+        )
+
+        let rendered = try XCTUnwrap(AnnotatedImageExporter.render(image: image, annotations: [fill], metrics: metrics))
+
+        // 影や透けがなく、選んだ色そのもので塗られている
+        let center = try pixel(in: rendered, x: 50, y: 50)
+        let expected = AnnotationColor.black.components
+        XCTAssertEqual(Double(center.red), Double(expected.red * 255), accuracy: 2)
+        XCTAssertEqual(Double(center.green), Double(expected.green * 255), accuracy: 2)
+        XCTAssertEqual(Double(center.blue), Double(expected.blue * 255), accuracy: 2)
+        let outside = try pixel(in: rendered, x: 5, y: 5)
+        XCTAssertGreaterThan(outside.green, 200)
+    }
+
+    private func dpiIfPresent(of data: Data) throws -> CGFloat? {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        return (properties?[kCGImagePropertyDPIWidth] as? NSNumber).map { CGFloat($0.doubleValue) }
+    }
+
+    private func dpi(of data: Data) throws -> CGFloat {
+        try XCTUnwrap(dpiIfPresent(of: data))
+    }
+
+    private func type(of data: Data) throws -> String? {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        return CGImageSourceGetType(source) as String?
+    }
+
     /// 左上原点の座標で画素の RGB を取り出す
     private func pixel(in image: CGImage, x: Int, y: Int) throws -> (red: UInt8, green: UInt8, blue: UInt8) {
         var buffer = [UInt8](repeating: 0, count: 4)

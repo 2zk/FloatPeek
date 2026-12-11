@@ -78,6 +78,7 @@ final class ScreenshotGeometryTests: XCTestCase {
         let folder = ScreenshotGeometry.resolveFolder(
             customPath: "/tmp/Custom",
             tabs: tabs,
+            selectedTabID: nil,
             homeDirectory: URL(fileURLWithPath: "/Users/me")
         )
 
@@ -94,6 +95,7 @@ final class ScreenshotGeometryTests: XCTestCase {
         let folder = ScreenshotGeometry.resolveFolder(
             customPath: "  ",
             tabs: tabs,
+            selectedTabID: nil,
             homeDirectory: URL(fileURLWithPath: "/Users/me")
         )
 
@@ -104,10 +106,43 @@ final class ScreenshotGeometryTests: XCTestCase {
         let folder = ScreenshotGeometry.resolveFolder(
             customPath: "",
             tabs: [FolderTab(name: "Empty")],
+            selectedTabID: nil,
             homeDirectory: URL(fileURLWithPath: "/Users/me")
         )
 
         XCTAssertEqual(folder.path, "/Users/me/Desktop")
+    }
+
+    func testResolveFolderPrefersSelectedTabOverFirstTab() {
+        let tabs = [
+            FolderTab(name: "First", folderPath: "/tmp/First"),
+            FolderTab(name: "Shown", folderPath: "/tmp/Shown")
+        ]
+
+        let folder = ScreenshotGeometry.resolveFolder(
+            customPath: "",
+            tabs: tabs,
+            selectedTabID: tabs[1].id,
+            homeDirectory: URL(fileURLWithPath: "/Users/me")
+        )
+
+        XCTAssertEqual(folder.path, "/tmp/Shown")
+    }
+
+    func testResolveFolderSkipsSelectedTabWithoutFolder() {
+        let tabs = [
+            FolderTab(name: "Empty"),
+            FolderTab(name: "Shots", folderPath: "/tmp/Shots")
+        ]
+
+        let folder = ScreenshotGeometry.resolveFolder(
+            customPath: "",
+            tabs: tabs,
+            selectedTabID: tabs[0].id,
+            homeDirectory: URL(fileURLWithPath: "/Users/me")
+        )
+
+        XCTAssertEqual(folder.path, "/tmp/Shots")
     }
 
     // MARK: - ファイル名

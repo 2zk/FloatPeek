@@ -38,6 +38,8 @@ FloatPeek は、スクリーンショットなどを保存したフォルダを�
 - Finder での表示、ゴミ箱への移動
 - 外部アプリへのドラッグ＆ドロップ
 - フォルダ変更の監視と自動再読み込み
+- 範囲指定スクリーンショット（ショートカットで撮影し、表示中のフォルダへ保存。クリップボードへのコピーとエディタで開くのが既定）
+- 画像注釈エディタ（四角、塗りつぶし、矢印、テキスト、吹き出し、番号。`⌘↩` でコピーして閉じる）
 - 日本語・英語表示
 - ウィンドウ位置とサイズの保存
 - 毎週（設定で毎日・毎月へ変更可能）の自動アップデート確認と承認後のインストール
@@ -108,14 +110,15 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 
 設定画面では次の項目を変更できます。
 
-- フォルダの追加、削除、名前変更、表示順
-- 起動時に選択するフォルダ
-- 現在のフォルダの手動再読み込み
-- ウィンドウ幅に合わせた画像・PDF拡大の有効・無効
-- 表示対象の拡張子
-- フォーカスが外れてから指定秒数（1〜600秒）後にウィンドウを自動で隠すオプション
-- 表示言語（システム設定、英語、日本語）
-- グローバルショートカット
+設定画面は上部のタブ（一般・フォルダ・表示・スクリーンショット・アップデート）で切り替えます（`⌘1`〜`⌘5`）。
+
+- 一般: 表示言語（システム設定、英語、日本語）、表示・非表示のショートカット、フォーカスが外れてから指定秒数（1〜600秒）後にウィンドウを自動で隠すオプション
+- フォルダ: フォルダの追加、削除、名前変更、表示順、一覧に表示するフォルダ
+- 表示: ウィンドウ幅に合わせた画像・PDF拡大の有効・無効、表示対象の拡張子、Quick Look の背景色
+- スクリーンショット: 画面収録の許可、撮影ショートカット、保存先、ファイル形式（PNG／JPEG）、ファイル名の書式、撮影後の動作（クリップボードへコピー、エディタで開く）
+- アップデート: 自動確認と確認頻度、今すぐ確認
+
+ショートカットは欄をクリック（またはフォーカスして `Space`）してから押します。`⌘`・`⌃`・`⌥` のいずれかを含む組み合わせが必要です。記録中の `Esc` で取り消せます。
 
 画像・PDFの拡張子は初期状態で選択され、一般文書の拡張子は選択されていません。設定変更は `保存` をクリックしたときだけ反映され、`キャンセル` すると破棄されます。
 
@@ -130,7 +133,7 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 | 右クリック | 操作メニューを表示 |
 | ドラッグ | Finder や対応アプリへファイルをコピー |
 
-右クリックメニューから、開く、Quick Look、コピー、ファイルパスのコピー、Finder に表示、ゴミ箱へ移動を実行できます。選択済みファイルを操作すると複数ファイルが対象になり、未選択ファイルを右クリックするとそのファイルだけが対象になります。
+右クリックメニューから、開く、Quick Look、画像を編集、コピー、ファイルパスのコピー、Finder に表示、ゴミ箱へ移動を実行できます。選択済みファイルを操作すると複数ファイルが対象になり、未選択ファイルを右クリックするとそのファイルだけが対象になります。
 
 `ゴミ箱へ移動` は確認画面を表示せず実行されます。ファイルは完全削除されず、macOS のゴミ箱へ移動します。
 
@@ -139,6 +142,7 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 | 操作 | キー |
 | --- | --- |
 | FloatPeek の表示・非表示 | `⌘⇧1`（変更可能） |
+| 範囲指定スクリーンショット | 設定したショートカット（既定は未設定） |
 | 設定を開く | `⌘,` |
 | 次のフォルダへ切り替え | `Control` + `Tab` |
 | 前のフォルダへ切り替え | `Control` + `Shift` + `Tab` |
@@ -146,6 +150,7 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 | 選択範囲を拡張・縮小 | `Shift` + 矢印キー |
 | Quick Look の表示・非表示 | `Space` |
 | 選択中ファイルの名前を変更 | `Return` / テンキー `Enter` |
+| 選択中の画像を注釈エディタで開く | `E` |
 | 選択中ファイルをコピー | `⌘C` |
 | 選択中ファイルをゴミ箱へ移動 | `Delete`（Backspace） / `Forward Delete`（どちらも `⌘` 併用可） |
 | ウィンドウを非表示 | `Escape` |
@@ -153,7 +158,7 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 ### 現在の制限
 
 - サブフォルダ内のファイルは表示しません。
-- ファイル検索、通常のフォルダへの移動、画像編集には対応していません。
+- ファイル検索、通常のフォルダへの移動、注釈以外の画像編集（切り抜き、リサイズなど）には対応していません。
 - App Sandbox と App Store 配布には対応していません。
 - Intel Macには対応していません。Intel Mac向けの最終版はv1.3.0です。
 - macOS のフルスクリーン、Mission Control、複数 Spaces で常に最前面になることは保証しません。
@@ -192,6 +197,8 @@ FloatPeek also displays PDF thumbnails and file icons for common documents.
 - Reveal files in Finder or move them to Trash
 - Drag files into other apps
 - Monitor the visible folder and reload automatically
+- Area screenshots with a shortcut, saved to the visible folder (copied to the clipboard and opened in the editor by default)
+- Image annotation editor: rectangles, filled rectangles, arrows, text, callouts, and numbers; `⌘↩` copies and closes
 - English and Japanese interfaces
 - Restore the saved window position and size
 - Check for updates every 24 hours and install only after approval
@@ -262,14 +269,15 @@ The default global shortcut is `⌘⇧1`.
 
 The Settings window provides:
 
-- Folder creation, removal, naming, and reordering
-- Selection of the folder shown at launch
-- Manual reload of the current folder
-- Image and PDF scaling with the window width
-- Displayed file extensions
-- Optional auto-hide of the window a set number of seconds (1–600) after FloatPeek loses focus
-- Language selection: System Default, English, or Japanese
-- Global shortcut recording
+Settings are grouped into tabs at the top (General, Folders, Display, Screenshot, Updates); switch with `⌘1`–`⌘5`.
+
+- General: language (System Default, English, or Japanese), the show/hide shortcut, and optional auto-hide a set number of seconds (1–600) after FloatPeek loses focus
+- Folders: folder creation, removal, naming, reordering, and the folder shown in the list
+- Display: image and PDF scaling with the window width, displayed file extensions, and the Quick Look background color
+- Screenshot: Screen Recording permission, capture shortcut, save folder, file format (PNG or JPEG), file name format, and what happens after capture (copy to clipboard, open in editor)
+- Updates: automatic checks, check frequency, and Check Now
+
+To record a shortcut, click the field (or focus it and press `Space`), then press the keys. Shortcuts need `⌘`, `⌃`, or `⌥`. Press `Esc` while recording to cancel.
 
 Image and PDF extensions are selected initially; common document extensions are off. Changes take effect only after clicking `Save`; clicking `Cancel` discards them.
 
@@ -284,7 +292,7 @@ Image and PDF extensions are selected initially; common document extensions are 
 | Right-click | Show the action menu |
 | Drag | Copy files to Finder or another compatible app |
 
-The context menu can open or preview files, copy files or paths, reveal files in Finder, and move files to Trash. Actions on a selected file apply to the current selection; right-clicking an unselected file targets only that file.
+The context menu can open or preview files, edit an image, copy files or paths, reveal files in Finder, and move files to Trash. Actions on a selected file apply to the current selection; right-clicking an unselected file targets only that file.
 
 `Move to Trash` runs without a confirmation dialog. Files are moved to the macOS Trash and are not permanently deleted.
 
@@ -293,6 +301,7 @@ The context menu can open or preview files, copy files or paths, reveal files in
 | Action | Key |
 | --- | --- |
 | Show or hide FloatPeek | `⌘⇧1` (customizable) |
+| Capture an area screenshot | Your capture shortcut (not set by default) |
 | Open Settings | `⌘,` |
 | Select the next folder | `Control` + `Tab` |
 | Select the previous folder | `Control` + `Shift` + `Tab` |
@@ -300,6 +309,7 @@ The context menu can open or preview files, copy files or paths, reveal files in
 | Extend or contract the selection range | `Shift` + Arrow keys |
 | Show or hide Quick Look | `Space` |
 | Rename the selected file | `Return` / numeric keypad `Enter` |
+| Open the selected image in the annotation editor | `E` |
 | Select all displayed files | `Control` + `A` / `⌘A` |
 | Copy selected files | `⌘C` |
 | Move selected files to Trash | `Delete` (Backspace) / `Forward Delete`, with or without `⌘` |
@@ -308,7 +318,7 @@ The context menu can open or preview files, copy files or paths, reveal files in
 ### Current limitations
 
 - Files in subfolders are not displayed.
-- Search, regular file moves, and image editing are not supported.
+- Search, regular file moves, and image editing beyond annotations (cropping, resizing, and so on) are not supported.
 - App Sandbox and App Store distribution are not supported.
 - Intel Macs are not supported. Version 1.3.0 is the final Intel-compatible release.
 - Always-on-top behavior is not guaranteed across macOS full-screen apps, Mission Control, or multiple Spaces.

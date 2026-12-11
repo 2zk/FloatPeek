@@ -123,6 +123,22 @@ final class AppCoordinatorTests: XCTestCase {
         XCTAssertFalse(shouldAutoHide(isMouseButtonPressed: true))
     }
 
+    func testAutoHideIsPostponedWhileSettingsSheetIsAttached() {
+        XCTAssertFalse(shouldAutoHide(hasAttachedSheet: true))
+    }
+
+    func testRevealRequestsAreDistinctForSameFile() {
+        let coordinator = AppCoordinator()
+        let url = URL(fileURLWithPath: "/tmp/shot.png")
+
+        coordinator.requestReveal(of: url)
+        let first = coordinator.fileRevealRequest
+        coordinator.requestReveal(of: url)
+
+        XCTAssertEqual(coordinator.fileRevealRequest?.url, url)
+        XCTAssertNotEqual(coordinator.fileRevealRequest, first)
+    }
+
     func testAutoHideDoesNotWaitForPreviewWhenWindowIsHidden() {
         XCTAssertTrue(shouldAutoHide(isWindowVisible: false, isPreviewing: true))
     }
@@ -146,13 +162,15 @@ final class AppCoordinatorTests: XCTestCase {
         isWindowVisible: Bool = true,
         isPreviewing: Bool = false,
         isPointerInWindow: Bool = false,
-        isMouseButtonPressed: Bool = false
+        isMouseButtonPressed: Bool = false,
+        hasAttachedSheet: Bool = false
     ) -> Bool {
         WindowManager.shouldAutoHide(
             isWindowVisible: isWindowVisible,
             isPreviewing: isPreviewing,
             isPointerInWindow: isPointerInWindow,
-            isMouseButtonPressed: isMouseButtonPressed
+            isMouseButtonPressed: isMouseButtonPressed,
+            hasAttachedSheet: hasAttachedSheet
         )
     }
 }

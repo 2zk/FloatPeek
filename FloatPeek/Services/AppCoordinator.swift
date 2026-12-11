@@ -1,10 +1,17 @@
 import Foundation
 
+/// 保存したファイルを一覧で選択する依頼。同じファイルが続いても届くよう、毎回別の値にする
+struct FileRevealRequest: Equatable {
+    let id = UUID()
+    let url: URL
+}
+
 @MainActor
 final class AppCoordinator: ObservableObject {
     static let shared = AppCoordinator()
 
     @Published var isShowingSettings = false
+    @Published private(set) var fileRevealRequest: FileRevealRequest?
     /// メインウィンドウが画面に表示されているか。起動時は SwiftUI が表示する
     @Published private(set) var isWindowVisible = true
 
@@ -14,6 +21,11 @@ final class AppCoordinator: ObservableObject {
 
     func dismissSettings() {
         isShowingSettings = false
+    }
+
+    /// 撮影して保存したファイルを、一覧で選択状態にする
+    func requestReveal(of url: URL) {
+        fileRevealRequest = FileRevealRequest(url: url)
     }
 
     func windowBecameVisible() {

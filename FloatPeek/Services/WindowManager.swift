@@ -93,6 +93,12 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
         let window = resolvedWindow()
 
+        // 設定画面を開いている間は、シートごと隠さず前面に出すだけにする
+        if coordinator.isShowingSettings || window?.attachedSheet != nil {
+            showWindow()
+            return
+        }
+
         if window?.isVisible == true {
             hideWindow()
         } else {
@@ -161,18 +167,20 @@ final class WindowManager: NSObject, NSWindowDelegate {
         applicationObservers = [resignObserver, becomeObserver]
     }
 
-    /// Quick Look 表示中、ポインタがウィンドウ上にある間、ドラッグ中は隠さない
+    /// Quick Look 表示中、ポインタがウィンドウ上にある間、ドラッグ中、設定画面を開いている間は隠さない。
+    /// 設定画面から「システム設定を開く」とアプリが非アクティブになるため、シートごと隠れないようにする
     static func shouldAutoHide(
         isWindowVisible: Bool,
         isPreviewing: Bool,
         isPointerInWindow: Bool,
-        isMouseButtonPressed: Bool
+        isMouseButtonPressed: Bool,
+        hasAttachedSheet: Bool = false
     ) -> Bool {
         guard isWindowVisible else {
             return true
         }
 
-        return !isPreviewing && !isPointerInWindow && !isMouseButtonPressed
+        return !isPreviewing && !isPointerInWindow && !isMouseButtonPressed && !hasAttachedSheet
     }
 
     private func canAutoHide() -> Bool {
@@ -184,7 +192,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
             isWindowVisible: window.isVisible,
             isPreviewing: quickLookManager.isPreviewing,
             isPointerInWindow: NSMouseInRect(NSEvent.mouseLocation, window.frame, false),
-            isMouseButtonPressed: NSEvent.pressedMouseButtons != 0
+            isMouseButtonPressed: NSEvent.pressedMouseButtons != 0,
+            hasAttachedSheet: window.attachedSheet != nil
         )
     }
 

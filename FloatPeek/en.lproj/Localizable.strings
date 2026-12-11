@@ -51,7 +51,6 @@
 "Japanese" = "Japanese";
 "Show/Hide Shortcut" = "Show/Hide Shortcut";
 "Click the field, then press the shortcut to show or hide FloatPeek." = "Click the field, then press the shortcut to show or hide FloatPeek.";
-"Restore Default" = "Restore Default";
 "Cancel" = "Cancel";
 "Save" = "Save";
 "Unsupported shortcut." = "Unsupported shortcut.";
@@ -85,7 +84,6 @@
 "Add a tab in Settings." = "Add a folder in Settings.";
 "Choose a folder for this tab in Settings." = "Choose the folder in Settings.";
 "Add Tab" = "Add Folder";
-"Reload Current Tab" = "Reload Current Folder";
 "Show this tab" = "Show this folder";
 "Tab Name" = "Folder Name";
 "Choose Folder…" = "Choose Folder…";
@@ -115,13 +113,10 @@
 "Could not copy the image." = "Could not copy the image.";
 "Could not save the image." = "Could not save the image.";
 "Could not open the image." = "Could not open the image.";
-"Drag to draw. Drag an annotation to move it. Delete removes it." = "Drag to draw. Drag an annotation to move it. Delete removes it.";
 "Screenshot" = "Screenshot";
 "Press the shortcut, then drag to capture an area. Esc cancels." = "Press the shortcut, then drag to capture an area. Esc cancels.";
 "Clear" = "Clear";
 "Screenshot Save Folder" = "Save Folder";
-"First folder tab (or Desktop)" = "First folder tab (or Desktop)";
-"Use Default" = "Use Default";
 "Copy to clipboard when saving" = "Copy to clipboard when saving";
 "File Format" = "File Format";
 "Use {date}, {time} and {seq} (number)." = "Use {date}, {time} and {seq} (number).";
@@ -137,3 +132,45 @@
 "General" = "General";
 "Shortcut" = "Shortcut";
 "Has error" = "Has error";
+
+/* 注釈エディタ */
+"Filled Rectangle" = "Filled Rectangle";
+"Number" = "Number";
+"Copy & Close" = "Copy & Close";
+"Annotations not copied. Press Esc again to discard." = "Annotations not copied. Press Esc again to discard.";
+"The image could not be saved to %@." = "The image could not be saved to %@.";
+"Discard annotations and open another image?" = "Discard annotations and open another image?";
+"Discard and Open" = "Discard and Open";
+"Red" = "Red";
+"Yellow" = "Yellow";
+"Blue" = "Blue";
+"Green" = "Green";
+"Black" = "Black";
+"Image with annotations" = "Image with annotations";
+"Return to finish · Esc to cancel" = "Return to finish · Esc to cancel";
+"Return to edit text · Delete to remove · Esc to deselect" = "Return to edit text · Delete to remove · Esc to deselect";
+"Drag to move · Delete to remove · Esc to deselect" = "Drag to move · Delete to remove · Esc to deselect";
+"Click to place · ⌘↩ to copy and close · Esc to close" = "Click to place · ⌘↩ to copy and close · Esc to close";
+"Drag to draw · ⌘↩ to copy and close · Esc to close" = "Drag to draw · ⌘↩ to copy and close · Esc to close";
+
+/* 設定画面・撮影の改良 */
+"Type shortcut…" = "Type shortcut…";
+"Reset to Default" = "Reset to Default";
+"Not set" = "Not set";
+"Screenshot Shortcut" = "Screenshot Shortcut";
+"Press Space to record a new shortcut. Press Esc to cancel." = "Press Space to record a new shortcut. Press Esc to cancel.";
+"No shortcut is set. Set one to capture with FloatPeek." = "No shortcut is set. Set one to capture with FloatPeek.";
+"Current folder (or Desktop)" = "Current folder (or Desktop)";
+"This folder does not exist. Screenshots cannot be saved until you choose another folder." = "This folder does not exist. Screenshots cannot be saved until you choose another folder.";
+"File Name Format" = "File Name Format";
+"After Capture" = "After Capture";
+"Open in editor after capture" = "Open in editor after capture";
+"Screen Recording" = "Screen Recording";
+"Allowed" = "Allowed";
+"Not allowed. FloatPeek cannot capture the screen." = "Not allowed. FloatPeek cannot capture the screen.";
+"Allow…" = "Allow…";
+"You may need to restart FloatPeek after allowing." = "You may need to restart FloatPeek after allowing.";
+"Update checks are disabled in this PoC build." = "Update checks are disabled in this PoC build.";
+"The selected folder is shown in the list." = "The selected folder is shown in the list.";
+"Remove %@" = "Remove %@";
+"Settings sections" = "Settings sections";

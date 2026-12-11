@@ -156,6 +156,19 @@ struct ContentView: View {
         .onChange(of: tabManager.selectedTabID) { _, _ in
             syncSelectedTab()
         }
+        .onChange(of: appCoordinator.fileRevealRequest) { _, request in
+            guard let request else {
+                return
+            }
+            revealSavedFile(at: request.url)
+        }
+        .onChange(of: viewModel.revealedFileID) { _, fileID in
+            guard let fileID else {
+                return
+            }
+            scrollTargetFileID = fileID
+            viewModel.clearRevealedFile()
+        }
         .onChange(of: tabManager.tabs) { _, _ in
             syncSelectedTab()
         }
@@ -255,10 +268,21 @@ struct ContentView: View {
             localization: localization,
             tabManager: tabManager,
             updateSettings: updateManager,
-            onReloadCurrentTab: viewModel.reload,
             onToggleWindow: WindowManager.shared.toggleWindow,
             onCaptureScreenshot: { ScreenshotCoordinator.shared.beginCapture() }
         )
+    }
+
+    /// 保存先が別のタブのフォルダなら、そのタブへ切り替えてからファイルを選ぶ。タブにないフォルダなら何もしない。
+    /// 保存先とタブの一方だけがシンボリックリンク経由でも一致するよう、実体のパスで比べる
+    private func revealSavedFile(at url: URL) {
+        let folderURL = url.deletingLastPathComponent().resolvingSymlinksInPath()
+        if tabManager.selectedTab?.folderURL?.resolvingSymlinksInPath() != folderURL,
+           let tab = tabManager.tabs.first(where: { $0.folderURL?.resolvingSymlinksInPath() == folderURL }) {
+            tabManager.selectTab(id: tab.id)
+            syncSelectedTab()
+        }
+        viewModel.revealFile(at: url)
     }
 
     private func syncSelectedTab() {

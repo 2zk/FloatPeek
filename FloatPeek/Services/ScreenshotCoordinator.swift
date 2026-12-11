@@ -29,11 +29,12 @@ final class ScreenshotCoordinator {
     private let selector: ScreenshotSelecting
     private let alerts: ScreenshotAlerting
     private let preferences: AppPreferences
-    private let tabsProvider: @MainActor () -> [FolderTab]
+    private let tabsProvider: @MainActor () -> (tabs: [FolderTab], selectedTabID: FolderTab.ID?)
     private let pasteboard: NSPasteboard
     private let homeDirectory: URL
     private let now: () -> Date
     private let onSaved: @MainActor (URL) -> Void
+    private let openEditor: @MainActor (URL, _ copiedToClipboard: Bool) -> Void
 
     /// 撮影中にもう一度ショートカットを押しても、重ねて始めない
     private(set) var isCapturing = false
@@ -43,11 +44,20 @@ final class ScreenshotCoordinator {
         selector: ScreenshotSelecting = ScreenshotOverlayController(),
         alerts: ScreenshotAlerting = ScreenshotAlertPresenter(),
         preferences: AppPreferences = .shared,
-        tabsProvider: @escaping @MainActor () -> [FolderTab] = { ScreenshotCoordinator.savedTabs() },
+        tabsProvider: @escaping @MainActor () -> (tabs: [FolderTab], selectedTabID: FolderTab.ID?) = {
+            (ScreenshotCoordinator.savedTabs(), ScreenshotCoordinator.savedSelectedTabID())
+        },
         pasteboard: NSPasteboard = .general,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         now: @escaping () -> Date = Date.init,
-        onSaved: @escaping @MainActor (URL) -> Void = { _ in ScreenshotCoordinator.playCaptureSound() }
+        onSaved: @escaping @MainActor (URL) -> Void = { url in
+            ScreenshotCoordinator.playCaptureSound()
+            AppCoordinator.shared.requestReveal(of: url)
+        },
+        openEditor: @escaping @MainActor (URL, _ copiedToClipboard: Bool) -> Void = { url, copiedToClipboard in
+            // 撮ったばかりの画像なので、-edited の複製を作らずそのまま上書きする
+            ImageEditorWindowController.shared.openCapturedScreenshot(at: url, copiedToClipboard: copiedToClipboard)
+        }
     ) {
         self.capturer = capturer
         self.selector = selector
@@ -58,6 +68,7 @@ final class ScreenshotCoordinator {
         self.homeDirectory = homeDirectory
         self.now = now
         self.onSaved = onSaved
+        self.openEditor = openEditor
     }
 
     /// ショートカットから呼ぶ
@@ -112,14 +123,18 @@ final class ScreenshotCoordinator {
     /// 保存先へ保存する。設定が ON なら、保存より先にクリップボードへコピーする
     @discardableResult
     func save(_ selection: ScreenshotSelection) -> URL? {
+        // 貼り付け先で Retina の画像が 2 倍の大きさにならないよう、クリップボードにも DPI を書く
+        let dpi = 72 * selection.scale
         var copiedToClipboard = false
         if preferences.copyScreenshotToClipboard {
-            copiedToClipboard = AnnotatedImageExporter.copyToPasteboard(selection.image, pasteboard: pasteboard)
+            copiedToClipboard = AnnotatedImageExporter.copyToPasteboard(selection.image, dpi: dpi, pasteboard: pasteboard)
         }
 
+        let savedTabs = tabsProvider()
         let folderURL = ScreenshotGeometry.resolveFolder(
             customPath: preferences.screenshotFolderPath,
-            tabs: tabsProvider(),
+            tabs: savedTabs.tabs,
+            selectedTabID: savedTabs.selectedTabID,
             homeDirectory: homeDirectory
         )
         do {
@@ -127,17 +142,20 @@ final class ScreenshotCoordinator {
                 selection.image,
                 in: folderURL,
                 date: now(),
-                dpi: 72 * selection.scale,
+                dpi: dpi,
                 format: preferences.screenshotFileFormat,
                 template: preferences.screenshotFileNameTemplate
             )
             onSaved(savedURL)
+            if preferences.openEditorAfterScreenshot {
+                openEditor(savedURL, copiedToClipboard)
+            }
             return savedURL
         } catch {
             NSLog("FloatPeek: failed to save the screenshot. %@", String(describing: error))
             // 撮った画像を失わないよう、保存できなかったときは設定にかかわらずクリップボードに残す
             if !copiedToClipboard {
-                copiedToClipboard = AnnotatedImageExporter.copyToPasteboard(selection.image, pasteboard: pasteboard)
+                copiedToClipboard = AnnotatedImageExporter.copyToPasteboard(selection.image, dpi: dpi, pasteboard: pasteboard)
             }
             alerts.showSaveFailed(folderURL: folderURL, copiedToClipboard: copiedToClipboard)
             return nil
@@ -156,6 +174,11 @@ final class ScreenshotCoordinator {
         return []
     }
 
+    /// 一覧で表示中のタブ。撮った画像がすぐ一覧に出るよう、保存先の既定に使う
+    static func savedSelectedTabID(from userDefaults: PreferencesStoring = AppEnvironment.preferences) -> FolderTab.ID? {
+        userDefaults.string(forKey: AppSettings.selectedFolderTabIDKey).flatMap(UUID.init(uuidString:))
+    }
+
     /// システムの撮影音。見つからなければ短い効果音にする
     static func playCaptureSound() {
         let systemSoundURL = URL(
@@ -169,10 +192,6 @@ final class ScreenshotCoordinator {
 /// 失敗をアラートで知らせる
 @MainActor
 struct ScreenshotAlertPresenter: ScreenshotAlerting {
-    private static let screenRecordingSettingsURL = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-    )
-
     func showPermissionRequired() {
         let alert = makeAlert(
             title: localized("Screen Recording permission is required"),
@@ -182,7 +201,7 @@ struct ScreenshotAlertPresenter: ScreenshotAlerting {
         )
         alert.addButton(withTitle: localized("Open System Settings"))
         alert.addButton(withTitle: localized("Cancel"))
-        if run(alert) == .alertFirstButtonReturn, let url = Self.screenRecordingSettingsURL {
+        if run(alert) == .alertFirstButtonReturn, let url = ScreenCapturer.screenRecordingSettingsURL {
             NSWorkspace.shared.open(url)
         }
     }

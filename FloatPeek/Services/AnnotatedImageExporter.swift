@@ -79,14 +79,26 @@ enum AnnotatedImageExporter {
         return data as Data
     }
 
-    /// Slack やブラウザへ貼り付けられるよう、PNG と TIFF の両方を置く
+    /// Slack やブラウザへ貼り付けられるよう、PNG と TIFF の両方を置く。
+    /// `dpi` を渡すと両方に解像度を書き込み、Retina の画像が貼り付け先で 2 倍の大きさにならないようにする
     @discardableResult
-    static func copyToPasteboard(_ image: CGImage, pasteboard: NSPasteboard = .general) -> Bool {
-        guard let pngData = pngData(from: image) else {
+    static func copyToPasteboard(
+        _ image: CGImage,
+        dpi: CGFloat? = nil,
+        pasteboard: NSPasteboard = .general
+    ) -> Bool {
+        guard let pngData = pngData(from: image, dpi: dpi) else {
             return false
         }
 
         let bitmap = NSBitmapImageRep(cgImage: image)
+        if let dpi, dpi.isFinite, dpi > 0 {
+            // TIFF の解像度はポイント単位の大きさから決まる
+            bitmap.size = NSSize(
+                width: CGFloat(bitmap.pixelsWide) * 72 / dpi,
+                height: CGFloat(bitmap.pixelsHigh) * 72 / dpi
+            )
+        }
         let item = NSPasteboardItem()
         item.setData(pngData, forType: .png)
         if let tiffData = bitmap.tiffRepresentation {
@@ -97,13 +109,15 @@ enum AnnotatedImageExporter {
         return pasteboard.writeObjects([item])
     }
 
-    /// 元ファイルと同じフォルダに「元名-edited.png」を作る。既にあれば連番を付ける
+    /// 元ファイルと同じフォルダに「元名-edited.png」を作る。既にあれば連番を付ける。
+    /// 編集済みの画像をもう一度編集したときは「-edited-edited」にせず、連番を進める
     static func outputURL(
         for sourceURL: URL,
         fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
     ) -> URL {
         let folderURL = sourceURL.deletingLastPathComponent()
-        let baseName = sourceURL.deletingPathExtension().lastPathComponent + editedSuffix
+        let baseName = baseNameRemovingEditedSuffix(sourceURL.deletingPathExtension().lastPathComponent)
+            + editedSuffix
 
         var candidate = folderURL.appendingPathComponent("\(baseName).png", isDirectory: false)
         var number = 2
@@ -114,14 +128,24 @@ enum AnnotatedImageExporter {
         return candidate
     }
 
+    /// 末尾の「-edited」または「-edited-数字」を取り除く。取り除くと空になる場合は元の名前のまま
+    static func baseNameRemovingEditedSuffix(_ name: String) -> String {
+        guard let range = name.range(of: #"-edited(-\d+)?$"#, options: .regularExpression) else {
+            return name
+        }
+        let stripped = String(name[..<range.lowerBound])
+        return stripped.isEmpty ? name : stripped
+    }
+
     /// 元ファイルの隣に保存する。`replacing` に同じ編集中に作ったファイルを渡すと、それを上書きする
     static func save(
         _ image: CGImage,
         nextTo sourceURL: URL,
         replacing previousURL: URL? = nil,
+        dpi: CGFloat? = nil,
         fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
     ) throws -> URL {
-        guard let data = pngData(from: image) else {
+        guard let data = pngData(from: image, dpi: dpi) else {
             throw AnnotatedImageExportError.encodeFailed
         }
 
@@ -138,6 +162,27 @@ enum AnnotatedImageExporter {
         // ほかのファイルを上書きしないよう、新規作成のみ許可する
         try data.write(to: destinationURL, options: [.withoutOverwriting])
         return destinationURL
+    }
+
+    /// 拡張子から上書き保存できる形式を決める。PNG と JPEG 以外は nil
+    static func fileFormat(forExtension fileExtension: String) -> ScreenshotFileFormat? {
+        switch fileExtension.lowercased() {
+        case "png":
+            return .png
+        case "jpg", "jpeg":
+            return .jpeg
+        default:
+            return nil
+        }
+    }
+
+    /// 撮影した直後の画像など、元ファイルを同じ形式のまま上書きする
+    static func overwrite(_ image: CGImage, at url: URL, dpi: CGFloat?) throws {
+        guard let format = fileFormat(forExtension: url.pathExtension),
+              let data = imageData(from: image, format: format, dpi: dpi) else {
+            throw AnnotatedImageExportError.encodeFailed
+        }
+        try data.write(to: url, options: [.atomic])
     }
 
     /// スクリーンショットをフォルダへ新規保存する。既存のファイルは上書きしない

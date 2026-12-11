@@ -9,41 +9,76 @@ final class AnnotationDocument: ObservableObject {
     let sourceURL: URL
     let image: CGImage
     let metrics: AnnotationMetrics
+    /// 元画像の DPI。書き出しでも同じ値を書き込み、貼り付け先での大きさを保つ
+    let sourceDPI: CGFloat?
+    /// ⌘S の保存方法。撮影直後の画像は元ファイルを上書きする
+    let saveMode: ImageEditorSaveMode
 
     @Published private(set) var annotations: [Annotation] = []
     @Published var selectedID: Annotation.ID?
     @Published var tool: AnnotationTool = .rectangle
-    @Published private(set) var color: AnnotationColor = .red
-    @Published private(set) var strokeWidth: AnnotationStrokeWidth = .medium
+    /// 四角・矢印・文字などの色。前回の値を覚える
+    @Published private var strokeColor: AnnotationColor
+    /// 塗りつぶしの色。隠す用途なので既定は黒にし、線の色とは別に持つ
+    @Published private var fillColor: AnnotationColor = .black
+    @Published private(set) var strokeWidth: AnnotationStrokeWidth
     @Published var editingTextID: Annotation.ID?
     @Published private(set) var statusMessage: String?
+    /// 未コピーの注釈があるときに一度閉じようとした状態。もう一度閉じると破棄する
+    @Published private(set) var isDiscardArmed = false
 
     /// この編集中に ⌘S で作ったファイル。2回目以降の保存はここへ上書きする
     var savedCopyURL: URL?
+    /// 線の色か太さを変えたときに呼ぶ。次に開いたときの初期値として保存する
+    var onStyleChange: ((AnnotationColor, AnnotationStrokeWidth) -> Void)?
 
     private var undoStack: [[Annotation]] = []
     private var redoStack: [[Annotation]] = []
     private var pendingSnapshot: [Annotation]?
     private var statusClearTask: Task<Void, Never>?
+    /// 最後にコピーまたは保存したときの注釈
+    private var exportedAnnotations: [Annotation] = []
 
-    init(sourceURL: URL, image: CGImage, pixelsPerPoint: CGFloat = 1) {
+    init(
+        sourceURL: URL,
+        image: CGImage,
+        pixelsPerPoint: CGFloat = 1,
+        dpi: CGFloat? = nil,
+        color: AnnotationColor = .red,
+        strokeWidth: AnnotationStrokeWidth = .medium,
+        saveMode: ImageEditorSaveMode = .editedCopy
+    ) {
         self.sourceURL = sourceURL
         self.image = image
         self.metrics = AnnotationMetrics(
             imageSize: CGSize(width: image.width, height: image.height),
             pixelsPerPoint: pixelsPerPoint
         )
+        self.sourceDPI = dpi
+        self.saveMode = saveMode
+        self.strokeColor = color
+        self.strokeWidth = strokeWidth
     }
 
     /// 画像ファイルを向き情報を反映して読み込む
-    convenience init?(contentsOf url: URL) {
+    convenience init?(
+        contentsOf url: URL,
+        color: AnnotationColor = .red,
+        strokeWidth: AnnotationStrokeWidth = .medium,
+        saveMode: ImageEditorSaveMode = .editedCopy
+    ) {
         guard let image = Self.loadImage(at: url) else {
             return nil
         }
+        let dpi = Self.loadDPI(at: url)
         self.init(
             sourceURL: url,
             image: image,
-            pixelsPerPoint: AnnotationMetrics.pixelsPerPoint(dpi: Self.loadDPI(at: url))
+            pixelsPerPoint: AnnotationMetrics.pixelsPerPoint(dpi: dpi),
+            dpi: dpi,
+            color: color,
+            strokeWidth: strokeWidth,
+            saveMode: saveMode
         )
     }
 
@@ -64,6 +99,70 @@ final class AnnotationDocument: ObservableObject {
 
     func annotation(withID id: Annotation.ID) -> Annotation? {
         annotations.first { $0.id == id }
+    }
+
+    /// いま使う色。塗りつぶしを選んでいるときは塗りの色、それ以外は線の色
+    var color: AnnotationColor {
+        usesFillColor ? fillColor : strokeColor
+    }
+
+    private var usesFillColor: Bool {
+        if let selectedAnnotation {
+            return selectedAnnotation.kind == .filledRectangle
+        }
+        return tool == .fill
+    }
+
+    /// 次に置く番号
+    var nextBadgeNumber: Int {
+        (annotations.compactMap(\.number).max() ?? 0) + 1
+    }
+
+    // MARK: - コピー・保存していない変更
+
+    /// 最後のコピー・保存より後に注釈が変わっているか
+    var hasUnexportedChanges: Bool {
+        annotations != exportedAnnotations
+    }
+
+    func markExported() {
+        exportedAnnotations = annotations
+        disarmDiscard()
+    }
+
+    /// 閉じてよければ true を返す。未コピーの注釈があれば、1回目は閉じずにもう一度押すよう案内する
+    func confirmDiscardIfNeeded() -> Bool {
+        guard hasUnexportedChanges, !isDiscardArmed else {
+            return true
+        }
+
+        showStatus(localized("Annotations not copied. Press Esc again to discard."), duration: 3)
+        isDiscardArmed = true
+        return false
+    }
+
+    func disarmDiscard() {
+        if isDiscardArmed {
+            isDiscardArmed = false
+        }
+    }
+
+    // MARK: - 下部の案内
+
+    /// 状態に合わせて下部に出す操作の案内
+    var hintKey: String {
+        if editingTextID != nil {
+            return "Return to finish · Esc to cancel"
+        }
+        if let selectedAnnotation {
+            return selectedAnnotation.kind.hasText
+                ? "Return to edit text · Delete to remove · Esc to deselect"
+                : "Drag to move · Delete to remove · Esc to deselect"
+        }
+        if tool == .text || tool == .badge {
+            return "Click to place · ⌘↩ to copy and close · Esc to close"
+        }
+        return "Drag to draw · ⌘↩ to copy and close · Esc to close"
     }
 
     // MARK: - 変更のまとまり
@@ -89,6 +188,19 @@ final class AnnotationDocument: ObservableObject {
         objectWillChange.send()
         undoStack.append(snapshot)
         redoStack.removeAll()
+        disarmDiscard()
+    }
+
+    /// 進行中のまとまりを始める前の状態へ戻す。文字入力中の Esc で使う
+    func cancelPendingChange() {
+        guard let snapshot = pendingSnapshot else {
+            editingTextID = nil
+            return
+        }
+
+        pendingSnapshot = nil
+        editingTextID = nil
+        restore(snapshot)
     }
 
     /// 1回の操作を取り消し単位にする。文字入力など別のまとまりの途中なら、そのまとまりに含める
@@ -121,6 +233,12 @@ final class AnnotationDocument: ObservableObject {
         annotations[index] = annotation
     }
 
+    /// 画像の端で内側へずらして表示している位置を、注釈の座標へ書き戻す
+    func normalizePosition(of id: Annotation.ID) {
+        let metrics = metrics
+        update(id) { $0 = AnnotationLayout.normalized($0, metrics: metrics) }
+    }
+
     func appendDraft(_ annotation: Annotation) {
         beginChange()
         annotations.append(annotation)
@@ -137,7 +255,11 @@ final class AnnotationDocument: ObservableObject {
 
     func remove(_ id: Annotation.ID) {
         performChange {
+            let removedBadge = annotation(withID: id)?.kind == .badge
             annotations.removeAll { $0.id == id }
+            if removedBadge {
+                renumberBadges()
+            }
             if selectedID == id {
                 selectedID = nil
             }
@@ -158,12 +280,18 @@ final class AnnotationDocument: ObservableObject {
     }
 
     func setColor(_ color: AnnotationColor) {
-        self.color = color
+        if usesFillColor {
+            fillColor = color
+        } else {
+            strokeColor = color
+            onStyleChange?(strokeColor, strokeWidth)
+        }
         applyStyleToSelection { $0.color = color }
     }
 
     func setStrokeWidth(_ strokeWidth: AnnotationStrokeWidth) {
         self.strokeWidth = strokeWidth
+        onStyleChange?(strokeColor, strokeWidth)
         applyStyleToSelection { $0.strokeWidth = strokeWidth }
     }
 
@@ -175,6 +303,7 @@ final class AnnotationDocument: ObservableObject {
 
         redoStack.append(annotations)
         restore(snapshot)
+        disarmDiscard()
     }
 
     func redo() {
@@ -185,17 +314,20 @@ final class AnnotationDocument: ObservableObject {
 
         undoStack.append(annotations)
         restore(snapshot)
+        disarmDiscard()
     }
 
-    func showStatus(_ message: String) {
+    func showStatus(_ message: String, duration: Double = 2) {
         statusClearTask?.cancel()
+        disarmDiscard()
         statusMessage = message
         statusClearTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled else {
                 return
             }
             self?.statusMessage = nil
+            self?.disarmDiscard()
         }
     }
 
@@ -208,6 +340,19 @@ final class AnnotationDocument: ObservableObject {
 
         performChange {
             update(selectedID, transform)
+            // 太さを変えると文字の幅が変わり、画像の端でずらす量も変わる
+            normalizePosition(of: selectedID)
+        }
+    }
+
+    /// 番号を消したとき、残りを番号順に 1 から振り直す
+    private func renumberBadges() {
+        let badgeIDs = annotations
+            .filter { $0.kind == .badge }
+            .sorted { ($0.number ?? 0) < ($1.number ?? 0) }
+            .map(\.id)
+        for (index, id) in badgeIDs.enumerated() {
+            update(id) { $0.number = index + 1 }
         }
     }
 

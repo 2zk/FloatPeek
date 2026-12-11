@@ -144,6 +144,25 @@ final class SettingsViewModelTests: XCTestCase {
         )
     }
 
+    func testKeyboardShortcutRejectsShiftOnlyAndNoModifierEvents() throws {
+        // Shift だけのショートカットは、ほかのアプリで大文字が打てなくなるので記録しない
+        for flags: NSEvent.ModifierFlags in [[], [.shift]] {
+            let event = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: flags,
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                characters: "k",
+                charactersIgnoringModifiers: "k",
+                isARepeat: false,
+                keyCode: UInt16(kVK_ANSI_K)
+            ))
+            XCTAssertNil(KeyboardShortcut(event: event))
+        }
+    }
+
     func testQuickLookBackgroundColorDefaultsAndPersists() {
         let preferences = InMemoryPreferences()
         let color = QuickLookBackgroundColor(
@@ -365,6 +384,8 @@ final class SettingsViewModelTests: XCTestCase {
     func testRegistrationFailureDoesNotApplyDraft() {
         let shortcutRegistrar = TestShortcutRegistrar(shouldRegister: false)
         let context = makeContext(shortcutRegistrar: shortcutRegistrar)
+        // 変えたショートカットだけを登録し直すので、失敗させるには値を変える
+        context.viewModel.shortcut = changedToggleShortcut
         context.viewModel.language = .japanese
         context.viewModel.scaleImagesWithWindow = false
         context.viewModel.displayedFileExtensions = ["png"]
@@ -397,6 +418,7 @@ final class SettingsViewModelTests: XCTestCase {
 
     func testRestoringDefaultOrRecordingShortcutClearsToggleError() {
         let context = makeContext(shortcutRegistrar: TestShortcutRegistrar(shouldRegister: false))
+        context.viewModel.shortcut = changedToggleShortcut
         XCTAssertFalse(context.viewModel.save())
         XCTAssertEqual(context.viewModel.errorPane, .general)
 
@@ -404,9 +426,10 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertNil(context.viewModel.errorMessage)
         XCTAssertNil(context.viewModel.errorPane)
 
+        context.viewModel.shortcut = changedToggleShortcut
         XCTAssertFalse(context.viewModel.save())
         context.viewModel.shortcut = KeyboardShortcut(
-            keyCode: UInt32(kVK_ANSI_K),
+            keyCode: UInt32(kVK_ANSI_L),
             carbonModifiers: UInt32(cmdKey | optionKey)
         )
         XCTAssertNil(context.viewModel.errorMessage)
@@ -437,14 +460,16 @@ final class SettingsViewModelTests: XCTestCase {
         carbonModifiers: UInt32(cmdKey | shiftKey)
     )
 
-    func testScreenshotSettingsDefaultToUnsetAndCopyOff() {
+    func testScreenshotSettingsDefaultToUnsetWithCopyAndEditorOn() {
         let context = makeContext()
 
         XCTAssertNil(context.viewModel.screenshotShortcut)
         XCTAssertEqual(context.viewModel.screenshotFolderPath, "")
-        XCTAssertFalse(context.viewModel.copyScreenshotToClipboard)
+        XCTAssertTrue(context.viewModel.copyScreenshotToClipboard)
+        XCTAssertTrue(context.viewModel.openEditorAfterScreenshot)
         XCTAssertNil(context.appPreferences.screenshotShortcut)
-        XCTAssertFalse(context.appPreferences.copyScreenshotToClipboard)
+        XCTAssertTrue(context.appPreferences.copyScreenshotToClipboard)
+        XCTAssertTrue(context.appPreferences.openEditorAfterScreenshot)
     }
 
     func testScreenshotSettingsAreSavedAndRegistered() {
@@ -536,7 +561,7 @@ final class SettingsViewModelTests: XCTestCase {
             carbonModifiers: UInt32(cmdKey | optionKey)
         )
         context.viewModel.screenshotShortcut = screenshotShortcut
-        context.viewModel.copyScreenshotToClipboard = true
+        context.viewModel.copyScreenshotToClipboard = false
 
         XCTAssertFalse(context.viewModel.save())
 
@@ -544,7 +569,7 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertNil(shortcutRegistrar.registrations[.captureScreenshot])
         XCTAssertEqual(context.appPreferences.shortcut, savedToggleShortcut)
         XCTAssertNil(context.appPreferences.screenshotShortcut)
-        XCTAssertFalse(context.appPreferences.copyScreenshotToClipboard)
+        XCTAssertTrue(context.appPreferences.copyScreenshotToClipboard)
         XCTAssertNotNil(context.viewModel.screenshotErrorMessage)
         XCTAssertEqual(context.viewModel.errorPane, .screenshot)
     }
@@ -646,8 +671,127 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertTrue(context.viewModel.isDefaultScreenshotFileNameTemplate)
     }
 
+    // MARK: - 変更したショートカットだけの登録
+
+    private let changedToggleShortcut = KeyboardShortcut(
+        keyCode: UInt32(kVK_ANSI_K),
+        carbonModifiers: UInt32(cmdKey | optionKey)
+    )
+
+    func testUnchangedShortcutRegistrationFailureDoesNotBlockSaving() {
+        // 起動時に登録できなかったキーが残っていても、ほかの設定は保存できる
+        let context = makeContext(shortcutRegistrar: TestShortcutRegistrar(shouldRegister: false))
+        context.viewModel.language = .japanese
+
+        XCTAssertTrue(context.viewModel.save())
+
+        XCTAssertEqual(context.localization.language, .japanese)
+        XCTAssertNil(context.viewModel.errorMessage)
+    }
+
+    func testChangingOnlyToggleShortcutKeepsScreenshotRegistration() {
+        let context = makeContext()
+        context.viewModel.screenshotShortcut = screenshotShortcut
+        XCTAssertTrue(context.viewModel.save())
+
+        context.viewModel.shortcut = changedToggleShortcut
+        XCTAssertTrue(context.viewModel.save())
+
+        XCTAssertEqual(context.shortcutRegistrar.registrations[.toggleWindow], changedToggleShortcut)
+        XCTAssertEqual(context.shortcutRegistrar.registrations[.captureScreenshot], screenshotShortcut)
+        XCTAssertFalse(context.shortcutRegistrar.unregisteredIDs.contains(.captureScreenshot))
+    }
+
+    func testChangingToggleShortcutClearsScreenshotDuplicateError() {
+        let context = makeContext()
+        context.viewModel.screenshotShortcut = context.viewModel.shortcut
+        XCTAssertFalse(context.viewModel.save())
+        XCTAssertNotNil(context.viewModel.screenshotErrorMessage)
+
+        context.viewModel.shortcut = changedToggleShortcut
+
+        XCTAssertNil(context.viewModel.screenshotErrorMessage)
+        XCTAssertNil(context.viewModel.errorPane)
+    }
+
+    // MARK: - 記録中の一時停止
+
+    func testRecordingSuspendsShortcutsAndSavingResumesThem() {
+        let context = makeContext()
+
+        context.viewModel.setRecordingShortcut(true)
+        XCTAssertEqual(context.shortcutRegistrar.suspendedStates, [true])
+
+        XCTAssertTrue(context.viewModel.save())
+        XCTAssertEqual(context.shortcutRegistrar.suspendedStates, [true, false])
+    }
+
+    // MARK: - 撮影後の動作・権限・保存先
+
+    func testOpenEditorAfterScreenshotIsSavedOnlyOnSave() {
+        let context = makeContext()
+        context.viewModel.openEditorAfterScreenshot = false
+        XCTAssertTrue(AppSettings.loadOpenEditorAfterScreenshot(from: context.preferences))
+
+        XCTAssertTrue(context.viewModel.save())
+
+        XCTAssertFalse(context.appPreferences.openEditorAfterScreenshot)
+        XCTAssertFalse(AppSettings.loadOpenEditorAfterScreenshot(from: context.preferences))
+    }
+
+    func testScreenCapturePermissionRequestOpensSystemSettingsWhenNoDialog() {
+        let permission = TestScreenCapturePermission(hasPermission: false, requestResult: false)
+        var openedURLs: [URL] = []
+        let context = makeContext(screenCapturePermission: permission, openURL: { openedURLs.append($0) })
+        XCTAssertFalse(context.viewModel.hasScreenCapturePermission)
+
+        context.viewModel.requestScreenCapturePermission()
+        XCTAssertEqual(openedURLs, [ScreenCapturer.screenRecordingSettingsURL].compactMap { $0 })
+
+        permission.hasPermissionValue = true
+        context.viewModel.refreshScreenCapturePermission()
+        XCTAssertTrue(context.viewModel.hasScreenCapturePermission)
+    }
+
+    func testScreenCapturePermissionRequestShowsOnlySystemDialogFirstTime() {
+        let permission = TestScreenCapturePermission(hasPermission: false, requestResult: true)
+        var openedURLs: [URL] = []
+        let context = makeContext(screenCapturePermission: permission, openURL: { openedURLs.append($0) })
+
+        context.viewModel.requestScreenCapturePermission()
+
+        XCTAssertEqual(permission.requestCount, 1)
+        XCTAssertTrue(openedURLs.isEmpty)
+    }
+
+    func testScreenshotFolderWarningAppearsOnlyForMissingCustomFolder() {
+        let context = makeContext(directoryExists: { $0 == "/exists" })
+        XCTAssertNil(context.viewModel.screenshotFolderWarning)
+
+        context.viewModel.screenshotFolderPath = "/missing"
+        XCTAssertNotNil(context.viewModel.screenshotFolderWarning)
+
+        context.viewModel.screenshotFolderPath = "/exists"
+        XCTAssertNil(context.viewModel.screenshotFolderWarning)
+    }
+
+    func testDefaultScreenshotFolderFollowsSelectedDraftTab() {
+        let context = makeContext()
+        XCTAssertEqual(context.viewModel.defaultScreenshotFolderPath, "/tmp/First")
+
+        context.viewModel.addTab()
+        let secondID = context.viewModel.tabs[1].id
+        context.viewModel.tabs[1].folderPath = "/tmp/Second"
+        context.viewModel.selectTab(id: secondID)
+
+        XCTAssertEqual(context.viewModel.defaultScreenshotFolderPath, "/tmp/Second")
+    }
+
     private func makeContext(
         shortcutRegistrar: TestShortcutRegistrar? = nil,
+        screenCapturePermission: TestScreenCapturePermission? = nil,
+        openURL: @escaping @MainActor (URL) -> Void = { _ in },
+        directoryExists: @escaping (String) -> Bool = { _ in true },
         folderChooser: TestFolderChooser? = nil,
         preferences: InMemoryPreferences? = nil,
         appPreferences: AppPreferences? = nil,
@@ -670,7 +814,10 @@ final class SettingsViewModelTests: XCTestCase {
             updateSettings: updateSettings,
             shortcutRegistrar: shortcutRegistrar,
             folderChooser: folderChooser,
-            onReloadCurrentTab: {},
+            screenCapturePermission: screenCapturePermission ?? TestScreenCapturePermission(),
+            openURL: openURL,
+            directoryExists: directoryExists,
+            homeDirectory: URL(fileURLWithPath: "/Users/test"),
             onToggleWindow: {}
         )
         return TestContext(
@@ -723,6 +870,8 @@ private final class TestUpdateSettings: UpdateSettingsManaging {
 private final class TestShortcutRegistrar: ShortcutRegistering {
     private let failingIDs: Set<HotKeyAction>
     private(set) var registrations: [HotKeyAction: KeyboardShortcut] = [:]
+    private(set) var unregisteredIDs: [HotKeyAction] = []
+    private(set) var suspendedStates: [Bool] = []
 
     var registeredShortcut: KeyboardShortcut? {
         registrations[.toggleWindow]
@@ -739,6 +888,7 @@ private final class TestShortcutRegistrar: ShortcutRegistering {
     ) -> Bool {
         guard let shortcut else {
             registrations[id] = nil
+            unregisteredIDs.append(id)
             return true
         }
         // Carbon と同じく、別の用途に登録済みのショートカットは登録できない
@@ -748,6 +898,30 @@ private final class TestShortcutRegistrar: ShortcutRegistering {
         }
         registrations[id] = shortcut
         return true
+    }
+
+    func setSuspended(_ isSuspended: Bool) {
+        suspendedStates.append(isSuspended)
+    }
+}
+
+private final class TestScreenCapturePermission: ScreenCapturePermissionProviding {
+    var hasPermissionValue: Bool
+    private let requestResult: Bool
+    private(set) var requestCount = 0
+
+    init(hasPermission: Bool = true, requestResult: Bool = true) {
+        hasPermissionValue = hasPermission
+        self.requestResult = requestResult
+    }
+
+    func hasPermission() -> Bool {
+        hasPermissionValue
+    }
+
+    func requestPermission() -> Bool {
+        requestCount += 1
+        return requestResult
     }
 }
 

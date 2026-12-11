@@ -655,6 +655,33 @@ final class FileBrowserActionTests: XCTestCase {
         try XCTUnwrap(viewModel.files.first { $0.fileName == fileName })
     }
 
+    // MARK: - 保存したファイルの選択
+
+    func testRevealFileSelectsNewlySavedFileAfterReload() async throws {
+        let newURL = temporaryDirectory.appendingPathComponent("new.png")
+        try createFile(named: "new.png")
+
+        viewModel.revealFile(at: newURL)
+        try await waitForReload()
+
+        XCTAssertEqual(viewModel.selectedFile?.url.resolvingSymlinksInPath(), newURL.resolvingSymlinksInPath())
+        XCTAssertEqual(viewModel.revealedFileID, viewModel.selectedFile?.id)
+
+        viewModel.clearRevealedFile()
+        XCTAssertNil(viewModel.revealedFileID)
+    }
+
+    func testRevealFileInOtherFolderDoesNothing() async throws {
+        let first = try file(named: "first.png")
+        viewModel.selectFile(first)
+
+        viewModel.revealFile(at: URL(fileURLWithPath: "/tmp/elsewhere/new.png"))
+        try await waitForReload()
+
+        XCTAssertEqual(viewModel.selectedFile?.id, first.id)
+        XCTAssertNil(viewModel.revealedFileID)
+    }
+
     private func waitForReload() async throws {
         for _ in 0..<100 where viewModel.isReloading {
             try await Task.sleep(nanoseconds: 10_000_000)

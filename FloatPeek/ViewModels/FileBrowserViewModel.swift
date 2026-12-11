@@ -36,6 +36,10 @@ final class FileBrowserViewModel: ObservableObject {
     @Published private(set) var isMovingToTrash = false
     @Published private(set) var fileActionError: FileActionError?
     @Published private var selection = FileSelection()
+    /// 保存直後に選択したファイル。一覧をそこまでスクロールさせたら nil に戻す
+    @Published private(set) var revealedFileID: FileItem.ID?
+    /// 読み込みが終わったら選択するファイル
+    private var pendingRevealURL: URL?
 
     private var fileLoader: FileItemLoader
     private let fileOpener: FileOpening
@@ -119,6 +123,7 @@ final class FileBrowserViewModel: ObservableObject {
             return
         }
 
+        pendingRevealURL = nil
         self.folderURL = folderURL
         reload()
 
@@ -189,6 +194,7 @@ final class FileBrowserViewModel: ObservableObject {
                 }
                 self.files = loadedFiles
                 self.reconcileSelection()
+                self.applyPendingReveal()
                 self.displayState = loadedFiles.isEmpty ? .noFiles : .loaded
                 self.isReloading = false
             } catch is CancellationError {
@@ -495,6 +501,41 @@ final class FileBrowserViewModel: ObservableObject {
         case nil:
             return error.localizedDescription
         }
+    }
+
+    /// 表示中のフォルダに保存したファイルを、読み込み直してから選択する。ほかのフォルダなら何もしない
+    func revealFile(at url: URL) {
+        // /var と /private/var のような別名の違いで外れないよう、実体のパスで比べる
+        guard let folderURL,
+              url.deletingLastPathComponent().resolvingSymlinksInPath()
+                == folderURL.resolvingSymlinksInPath() else {
+            return
+        }
+
+        pendingRevealURL = url.resolvingSymlinksInPath()
+        reload()
+    }
+
+    func clearRevealedFile() {
+        revealedFileID = nil
+    }
+
+    private func applyPendingReveal() {
+        guard let url = pendingRevealURL else {
+            return
+        }
+
+        // 見つからなくても、次の読み込みで勝手に選ばないよう依頼は消す
+        pendingRevealURL = nil
+        guard let file = files.first(where: { $0.url.resolvingSymlinksInPath() == url }) else {
+            return
+        }
+
+        changeSelection { selection, orderedIDs in
+            selection.select(file.id, mode: .replace, orderedIDs: orderedIDs)
+            return true
+        }
+        revealedFileID = file.id
     }
 
     private func reconcileSelection() {

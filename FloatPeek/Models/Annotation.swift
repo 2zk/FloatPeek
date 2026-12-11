@@ -4,9 +4,11 @@ import Foundation
 enum AnnotationTool: String, CaseIterable, Identifiable {
     case select
     case rectangle
+    case fill
     case arrow
     case text
     case callout
+    case badge
 
     var id: Self {
         self
@@ -17,9 +19,11 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         switch self {
         case .select: "V"
         case .rectangle: "R"
+        case .fill: "F"
         case .arrow: "A"
         case .text: "T"
         case .callout: "B"
+        case .badge: "N"
         }
     }
 
@@ -27,9 +31,11 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         switch self {
         case .select: "cursorarrow"
         case .rectangle: "rectangle"
+        case .fill: "rectangle.fill"
         case .arrow: "arrow.up.right"
         case .text: "textformat"
         case .callout: "bubble.left"
+        case .badge: "1.circle.fill"
         }
     }
 
@@ -37,9 +43,11 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         switch self {
         case .select: "Select"
         case .rectangle: "Rectangle"
+        case .fill: "Filled Rectangle"
         case .arrow: "Arrow"
         case .text: "Text"
         case .callout: "Callout"
+        case .badge: "Number"
         }
     }
 
@@ -47,9 +55,11 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         switch self {
         case .select: nil
         case .rectangle: .rectangle
+        case .fill: .filledRectangle
         case .arrow: .arrow
         case .text: .text
         case .callout: .callout
+        case .badge: .badge
         }
     }
 
@@ -60,9 +70,13 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
 
 enum AnnotationKind: Equatable {
     case rectangle
+    /// 秘密の情報を隠すための不透明な塗りつぶし
+    case filledRectangle
     case arrow
     case text
     case callout
+    /// クリックした順に振る番号
+    case badge
 
     var hasText: Bool {
         self == .text || self == .callout
@@ -104,6 +118,23 @@ enum AnnotationColor: Int, CaseIterable, Identifiable {
     var textOutlineColor: CGColor {
         self == .yellow
             ? CGColor(srgbRed: 0.1, green: 0.1, blue: 0.1, alpha: 1)
+            : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+    }
+
+    var titleKey: String {
+        switch self {
+        case .red: "Red"
+        case .yellow: "Yellow"
+        case .blue: "Blue"
+        case .green: "Green"
+        case .black: "Black"
+        }
+    }
+
+    /// 番号の数字の色。明るい黄色だけは黒にする
+    var badgeTextColor: CGColor {
+        self == .yellow
+            ? AnnotationColor.black.cgColor
             : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
     }
 
@@ -150,13 +181,15 @@ enum AnnotationStrokeWidth: Int, CaseIterable, Identifiable {
 struct Annotation: Identifiable, Equatable {
     let id: UUID
     var kind: AnnotationKind
-    /// 四角・矢印の始点、テキストの左上、吹き出しが指す先
+    /// 四角・矢印の始点、テキストの左上、吹き出しが指す先、番号の中心
     var start: CGPoint
-    /// 四角の対角、矢印の先端、吹き出し本体の中心
+    /// 四角の対角、矢印の先端、吹き出し本体の中心。番号では `start` と同じ
     var end: CGPoint
     var color: AnnotationColor
     var strokeWidth: AnnotationStrokeWidth
     var text: String
+    /// 番号（`.badge` のときだけ使う）
+    var number: Int?
 
     init(
         id: UUID = UUID(),
@@ -165,7 +198,8 @@ struct Annotation: Identifiable, Equatable {
         end: CGPoint,
         color: AnnotationColor,
         strokeWidth: AnnotationStrokeWidth,
-        text: String = ""
+        text: String = "",
+        number: Int? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -174,6 +208,7 @@ struct Annotation: Identifiable, Equatable {
         self.color = color
         self.strokeWidth = strokeWidth
         self.text = text
+        self.number = number
     }
 
     func translated(by delta: CGVector) -> Annotation {
@@ -192,15 +227,17 @@ struct AnnotationMetrics: Equatable {
 
     init(imageSize: CGSize, pixelsPerPoint: CGFloat = 1) {
         self.imageSize = imageSize
-        self.pixelsPerPoint = pixelsPerPoint.isFinite ? min(max(pixelsPerPoint, 1), 4) : 1
+        self.pixelsPerPoint = pixelsPerPoint.isFinite ? min(max(pixelsPerPoint, 1), 2) : 1
     }
 
-    /// DPI 情報から 1 ポイントあたりのピクセル数を求める。情報がなければ 1
+    /// DPI 情報から 1 ポイントあたりのピクセル数を求める。
+    /// Retina のスクショ（144dpi）だけを 2 とし、写真やスキャンの 300dpi などは 1 として扱う。
+    /// DPI をそのまま使うと、高 DPI の画像で文字や線が大きくなりすぎるため
     static func pixelsPerPoint(dpi: CGFloat?) -> CGFloat {
-        guard let dpi, dpi.isFinite, dpi > 0 else {
+        guard let dpi, dpi.isFinite, abs(dpi - 144) < 1.5 else {
             return 1
         }
-        return dpi / 72
+        return 2
     }
 
     private var shortSide: CGFloat {
@@ -229,6 +266,11 @@ struct AnnotationMetrics: Equatable {
         )
         let upperLimit = max(14, shortSide / 3)
         return min(preferred, upperLimit) * (0.75 + strokeWidth.scale * 0.25)
+    }
+
+    /// 番号の円の半径
+    func badgeRadius(for strokeWidth: AnnotationStrokeWidth) -> CGFloat {
+        fontSize(for: strokeWidth) * 0.8
     }
 }
 
@@ -295,6 +337,13 @@ enum AnnotationGeometry {
         let reach = tolerance + lineWidth / 2
 
         switch annotation.kind {
+        case .filledRectangle:
+            return rect(from: annotation.start, to: annotation.end)
+                .insetBy(dx: -reach, dy: -reach)
+                .contains(point)
+        case .badge:
+            let frame = AnnotationLayout.badgeFrame(for: annotation, metrics: metrics)
+            return hypot(point.x - frame.midX, point.y - frame.midY) <= frame.width / 2 + tolerance
         case .rectangle:
             // 枠線付近だけを対象にし、内側では新しい図形を描けるようにする
             let rect = rect(from: annotation.start, to: annotation.end)
@@ -346,7 +395,7 @@ extension AnnotationGeometry {
             let layout = AnnotationLayout.callout(for: annotation, metrics: metrics)
             let point = layout.tailTip ?? CGPoint(x: layout.body.midX, y: layout.body.maxY)
             return [(.start, point)]
-        case .rectangle:
+        case .rectangle, .filledRectangle:
             let start = annotation.start
             let end = annotation.end
             return [
@@ -355,7 +404,7 @@ extension AnnotationGeometry {
                 (.end, end),
                 (.startXEndY, CGPoint(x: start.x, y: end.y))
             ]
-        case .text:
+        case .text, .badge:
             return []
         }
     }

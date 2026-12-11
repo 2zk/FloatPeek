@@ -396,6 +396,14 @@ final class AnnotationGeometryTests: XCTestCase {
         XCTAssertEqual(AnnotationMetrics(imageSize: CGSize(width: 10, height: 10), pixelsPerPoint: 0.5).pixelsPerPoint, 1)
     }
 
+    func testOnlyRetinaDPIDoublesPixelsPerPoint() {
+        XCTAssertEqual(AnnotationMetrics.pixelsPerPoint(dpi: 143.99), 2)
+        XCTAssertEqual(AnnotationMetrics.pixelsPerPoint(dpi: 300), 1)
+        XCTAssertEqual(AnnotationMetrics.pixelsPerPoint(dpi: 96), 1)
+        XCTAssertEqual(AnnotationMetrics.pixelsPerPoint(dpi: 216), 1)
+        XCTAssertEqual(AnnotationMetrics(imageSize: CGSize(width: 10, height: 10), pixelsPerPoint: 4).pixelsPerPoint, 2)
+    }
+
     // MARK: - ハンドル
 
     func testArrowHandlesMoveEachEndOnly() {
@@ -477,6 +485,8 @@ final class AnnotationGeometryTests: XCTestCase {
     func testShortcutKeys() {
         XCTAssertEqual(AnnotationTool.tool(forShortcutKey: "r"), .rectangle)
         XCTAssertEqual(AnnotationTool.tool(forShortcutKey: "B"), .callout)
+        XCTAssertEqual(AnnotationTool.tool(forShortcutKey: "f"), .fill)
+        XCTAssertEqual(AnnotationTool.tool(forShortcutKey: "N"), .badge)
         XCTAssertEqual(AnnotationColor.color(forShortcutKey: "1"), .red)
         XCTAssertNil(AnnotationColor.color(forShortcutKey: "9"))
     }
@@ -579,12 +589,349 @@ final class ImageEditorIntegrationTests: XCTestCase {
 }
 
 @MainActor
+final class AnnotationEditorBehaviorTests: XCTestCase {
+    private let metrics = AnnotationMetrics(imageSize: CGSize(width: 400, height: 400))
+
+    // MARK: - コピー・保存していない変更
+
+    func testExportTrackingFollowsUndoAndRedo() {
+        let document = makeDocument()
+        XCTAssertFalse(document.hasUnexportedChanges)
+
+        document.add(makeRectangle())
+        XCTAssertTrue(document.hasUnexportedChanges)
+
+        document.markExported()
+        XCTAssertFalse(document.hasUnexportedChanges)
+
+        document.undo()
+        XCTAssertTrue(document.hasUnexportedChanges)
+
+        document.redo()
+        XCTAssertFalse(document.hasUnexportedChanges)
+    }
+
+    func testCloseNeedsSecondRequestOnlyWithUnexportedChanges() {
+        let document = makeDocument()
+        XCTAssertTrue(document.confirmDiscardIfNeeded())
+
+        document.add(makeRectangle())
+        XCTAssertFalse(document.confirmDiscardIfNeeded())
+        XCTAssertTrue(document.isDiscardArmed)
+        XCTAssertNotNil(document.statusMessage)
+        XCTAssertTrue(document.confirmDiscardIfNeeded())
+    }
+
+    func testOtherActionDisarmsDiscard() {
+        let document = makeDocument()
+        document.add(makeRectangle())
+        XCTAssertFalse(document.confirmDiscardIfNeeded())
+
+        document.disarmDiscard()
+
+        XCTAssertFalse(document.isDiscardArmed)
+        XCTAssertFalse(document.confirmDiscardIfNeeded())
+    }
+
+    func testNewChangeDisarmsDiscard() {
+        let document = makeDocument()
+        document.add(makeRectangle())
+        XCTAssertFalse(document.confirmDiscardIfNeeded())
+
+        document.add(makeRectangle())
+
+        XCTAssertFalse(document.isDiscardArmed)
+    }
+
+    // MARK: - 文字入力の取り消し
+
+    func testCancelNewTextRemovesItWithoutUndoStep() {
+        let document = makeDocument()
+        let text = makeText("")
+        document.appendDraft(text)
+        document.editingTextID = text.id
+        document.update(text.id) { $0.text = "Hello" }
+
+        document.cancelPendingChange()
+
+        XCTAssertTrue(document.annotations.isEmpty)
+        XCTAssertNil(document.editingTextID)
+        XCTAssertFalse(document.canUndo)
+    }
+
+    func testCancelReeditRestoresPreviousText() {
+        let document = makeDocument()
+        let text = makeText("Hi")
+        document.add(text)
+        document.beginChange()
+        document.editingTextID = text.id
+        document.update(text.id) { $0.text = "Changed" }
+
+        document.cancelPendingChange()
+
+        XCTAssertEqual(document.annotation(withID: text.id)?.text, "Hi")
+        XCTAssertNil(document.editingTextID)
+        document.undo()
+        XCTAssertTrue(document.annotations.isEmpty)
+        XCTAssertFalse(document.canUndo)
+    }
+
+    // MARK: - 画像の端の位置
+
+    func testNormalizedTextStartMatchesDrawnFrame() {
+        let text = Annotation(
+            kind: .text,
+            start: CGPoint(x: 390, y: 395),
+            end: CGPoint(x: 390, y: 395),
+            color: .red,
+            strokeWidth: .medium,
+            text: "Text near the edge"
+        )
+
+        let normalized = AnnotationLayout.normalized(text, metrics: metrics)
+
+        XCTAssertEqual(normalized.start, AnnotationLayout.textFrame(for: text, metrics: metrics).origin)
+        XCTAssertEqual(AnnotationLayout.textFrame(for: normalized, metrics: metrics).origin, normalized.start)
+    }
+
+    func testNormalizedCalloutKeepsTailAndCentersBody() {
+        let callout = Annotation(
+            kind: .callout,
+            start: CGPoint(x: 100, y: 100),
+            end: CGPoint(x: 398, y: 398),
+            color: .red,
+            strokeWidth: .medium,
+            text: "Callout"
+        )
+
+        let normalized = AnnotationLayout.normalized(callout, metrics: metrics)
+        let body = AnnotationLayout.callout(for: callout, metrics: metrics).body
+
+        XCTAssertEqual(normalized.start, callout.start)
+        XCTAssertEqual(normalized.end.x, body.midX, accuracy: 0.001)
+        XCTAssertEqual(normalized.end.y, body.midY, accuracy: 0.001)
+    }
+
+    // MARK: - 塗りつぶし
+
+    func testFilledRectangleIsHitInsideAndHasFourHandles() {
+        let fill = Annotation(
+            kind: .filledRectangle,
+            start: CGPoint(x: 100, y: 100),
+            end: CGPoint(x: 200, y: 160),
+            color: .black,
+            strokeWidth: .medium
+        )
+
+        XCTAssertTrue(AnnotationGeometry.contains(CGPoint(x: 150, y: 130), annotation: fill, metrics: metrics, tolerance: 0))
+        XCTAssertFalse(AnnotationGeometry.contains(CGPoint(x: 300, y: 300), annotation: fill, metrics: metrics, tolerance: 0))
+        XCTAssertEqual(AnnotationGeometry.handles(for: fill, metrics: metrics).count, 4)
+    }
+
+    func testFillColorIsSeparateFromStrokeColor() {
+        let document = makeDocument()
+        XCTAssertEqual(document.color, .red)
+
+        document.tool = .fill
+        XCTAssertEqual(document.color, .black)
+
+        document.setColor(.blue)
+        XCTAssertEqual(document.color, .blue)
+
+        document.tool = .rectangle
+        XCTAssertEqual(document.color, .red)
+    }
+
+    func testSelectedFilledRectangleUsesFillColor() {
+        let document = makeDocument()
+        let fill = Annotation(
+            kind: .filledRectangle,
+            start: CGPoint(x: 10, y: 10),
+            end: CGPoint(x: 50, y: 50),
+            color: .black,
+            strokeWidth: .medium
+        )
+        document.add(fill)
+
+        document.setColor(.green)
+
+        XCTAssertEqual(document.annotation(withID: fill.id)?.color, .green)
+        document.selectedID = nil
+        XCTAssertEqual(document.color, .red)
+    }
+
+    // MARK: - 番号
+
+    func testBadgesAreNumberedAndRenumberedAfterRemoval() {
+        let document = makeDocument()
+        let badges = (0..<3).map { index -> Annotation in
+            var badge = makeBadge(at: CGPoint(x: 40 + CGFloat(index) * 40, y: 40))
+            badge.number = document.nextBadgeNumber
+            document.add(badge)
+            return badge
+        }
+        XCTAssertEqual(document.annotations.compactMap(\.number), [1, 2, 3])
+
+        document.remove(badges[1].id)
+        XCTAssertEqual(document.annotations.compactMap(\.number), [1, 2])
+        XCTAssertEqual(document.annotation(withID: badges[2].id)?.number, 2)
+        XCTAssertEqual(document.nextBadgeNumber, 3)
+
+        document.undo()
+        XCTAssertEqual(document.annotations.compactMap(\.number), [1, 2, 3])
+    }
+
+    func testBadgeIsHitWithinItsRadius() {
+        let badge = makeBadge(at: CGPoint(x: 200, y: 200))
+        let radius = metrics.badgeRadius(for: .medium)
+
+        XCTAssertTrue(AnnotationGeometry.contains(CGPoint(x: 200 + radius - 1, y: 200), annotation: badge, metrics: metrics, tolerance: 0))
+        XCTAssertFalse(AnnotationGeometry.contains(CGPoint(x: 200 + radius * 2, y: 200), annotation: badge, metrics: metrics, tolerance: 0))
+        XCTAssertTrue(AnnotationGeometry.handles(for: badge, metrics: metrics).isEmpty)
+    }
+
+    func testBadgeNearEdgeStaysInsideImage() {
+        let badge = makeBadge(at: CGPoint(x: 399, y: 1))
+        let imageRect = CGRect(origin: .zero, size: metrics.imageSize)
+
+        let frame = AnnotationLayout.badgeFrame(for: badge, metrics: metrics)
+        let normalized = AnnotationLayout.normalized(badge, metrics: metrics)
+
+        XCTAssertTrue(imageRect.contains(frame))
+        XCTAssertEqual(normalized.start, frame.center)
+        XCTAssertEqual(normalized.end, frame.center)
+    }
+
+    // MARK: - 下部の案内
+
+    func testHintFollowsEditorState() {
+        let document = makeDocument()
+        XCTAssertEqual(document.hintKey, "Drag to draw · ⌘↩ to copy and close · Esc to close")
+
+        document.tool = .badge
+        XCTAssertEqual(document.hintKey, "Click to place · ⌘↩ to copy and close · Esc to close")
+
+        document.add(makeRectangle())
+        XCTAssertEqual(document.hintKey, "Drag to move · Delete to remove · Esc to deselect")
+
+        let text = makeText("Hi")
+        document.add(text)
+        XCTAssertEqual(document.hintKey, "Return to edit text · Delete to remove · Esc to deselect")
+
+        document.editingTextID = text.id
+        XCTAssertEqual(document.hintKey, "Return to finish · Esc to cancel")
+    }
+
+    // MARK: - 色と太さの記憶
+
+    func testAnnotationStyleIsSavedAndLoaded() {
+        let store = InMemoryPreferences()
+        let preferences = AppPreferences(userDefaults: store)
+        XCTAssertEqual(preferences.annotationColor, .red)
+        XCTAssertEqual(preferences.annotationStrokeWidth, .medium)
+
+        preferences.setAnnotationColor(.blue)
+        preferences.setAnnotationStrokeWidth(.thick)
+
+        let reloaded = AppPreferences(userDefaults: store)
+        XCTAssertEqual(reloaded.annotationColor, .blue)
+        XCTAssertEqual(reloaded.annotationStrokeWidth, .thick)
+    }
+
+    func testInvalidStoredAnnotationStyleFallsBackToDefaults() {
+        let store = InMemoryPreferences()
+        store.set(99, forKey: AppSettings.annotationColorKey)
+        store.set("thick", forKey: AppSettings.annotationStrokeWidthKey)
+
+        XCTAssertEqual(AppSettings.loadAnnotationColor(from: store), .red)
+        XCTAssertEqual(AppSettings.loadAnnotationStrokeWidth(from: store), .medium)
+    }
+
+    func testStyleChangeIsReportedOnlyForStrokeSide() {
+        let document = makeDocument()
+        var reported: [(AnnotationColor, AnnotationStrokeWidth)] = []
+        document.onStyleChange = { reported.append(($0, $1)) }
+
+        document.setColor(.blue)
+        document.setStrokeWidth(.thin)
+        document.tool = .fill
+        document.setColor(.yellow)
+
+        XCTAssertEqual(reported.map(\.0), [.blue, .blue])
+        XCTAssertEqual(reported.map(\.1), [.medium, .thin])
+    }
+
+    func testDocumentStartsWithRememberedStyle() {
+        let document = AnnotationDocument(
+            sourceURL: URL(fileURLWithPath: "/tmp/sample.png"),
+            image: TestImages.solid(width: 200, height: 100),
+            color: .green,
+            strokeWidth: .thick
+        )
+
+        XCTAssertEqual(document.color, .green)
+        XCTAssertEqual(document.strokeWidth, .thick)
+        XCTAssertEqual(document.tool, .rectangle)
+    }
+
+    // MARK: - ウィンドウ
+
+    func testEditorWindowLevelDropsWhenAppIsInactive() {
+        XCTAssertEqual(ImageEditorWindowController.windowLevel(appIsActive: true), .floating)
+        XCTAssertEqual(ImageEditorWindowController.windowLevel(appIsActive: false), .normal)
+    }
+
+    func testDefaultOpenEditorUsesEditedCopy() {
+        let editor = TestImageEditor()
+        _ = editor.openEditor(for: URL(fileURLWithPath: "/tmp/a.png"))
+        _ = editor.openEditor(for: URL(fileURLWithPath: "/tmp/b.png"), saveMode: .overwriteSource)
+
+        XCTAssertEqual(editor.saveModes, [.editedCopy, .overwriteSource])
+    }
+
+    private func makeDocument() -> AnnotationDocument {
+        AnnotationDocument(
+            sourceURL: URL(fileURLWithPath: "/tmp/sample.png"),
+            image: TestImages.solid(width: 400, height: 400)
+        )
+    }
+
+    private func makeRectangle() -> Annotation {
+        Annotation(
+            kind: .rectangle,
+            start: CGPoint(x: 10, y: 20),
+            end: CGPoint(x: 60, y: 70),
+            color: .red,
+            strokeWidth: .medium
+        )
+    }
+
+    private func makeText(_ text: String) -> Annotation {
+        Annotation(
+            kind: .text,
+            start: CGPoint(x: 40, y: 40),
+            end: CGPoint(x: 40, y: 40),
+            color: .red,
+            strokeWidth: .medium,
+            text: text
+        )
+    }
+
+    private func makeBadge(at point: CGPoint) -> Annotation {
+        Annotation(kind: .badge, start: point, end: point, color: .red, strokeWidth: .medium)
+    }
+}
+
+@MainActor
 private final class TestImageEditor: ImageEditing {
     private(set) var openedURLs: [URL] = []
     var result = true
 
-    func openEditor(for fileURL: URL) -> Bool {
+    private(set) var saveModes: [ImageEditorSaveMode] = []
+
+    func openEditor(for fileURL: URL, saveMode: ImageEditorSaveMode) -> Bool {
         openedURLs.append(fileURL)
+        saveModes.append(saveMode)
         return result
     }
 }

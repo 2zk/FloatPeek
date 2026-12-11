@@ -50,6 +50,10 @@ struct AppSettings {
     static let copyScreenshotToClipboardKey = "copyScreenshotToClipboard"
     static let screenshotFileFormatKey = "screenshotFileFormat"
     static let screenshotFileNameTemplateKey = "screenshotFileNameTemplate"
+    static let openEditorAfterScreenshotKey = "openEditorAfterScreenshot"
+    /// 撮って貼るまでの手数を減らすため、コピーとエディタで開くのは既定で ON にする
+    static let defaultCopyScreenshotToClipboard = true
+    static let defaultOpenEditorAfterScreenshot = true
     /// 画面収録の許可をシステムに一度求めたか。2回目以降はシステムがダイアログを出さないため、自前で案内する
     static let screenCapturePermissionRequestedKey = "screenCapturePermissionRequested"
     static let defaultAutoHideDelaySeconds = 10
@@ -151,7 +155,7 @@ struct AppSettings {
     static func loadCopyScreenshotToClipboard(
         from userDefaults: PreferencesStoring = AppEnvironment.preferences
     ) -> Bool {
-        userDefaults.object(forKey: copyScreenshotToClipboardKey) as? Bool ?? false
+        userDefaults.object(forKey: copyScreenshotToClipboardKey) as? Bool ?? defaultCopyScreenshotToClipboard
     }
 
     static func saveCopyScreenshotToClipboard(
@@ -159,6 +163,19 @@ struct AppSettings {
         to userDefaults: PreferencesStoring = AppEnvironment.preferences
     ) {
         userDefaults.set(isEnabled, forKey: copyScreenshotToClipboardKey)
+    }
+
+    static func loadOpenEditorAfterScreenshot(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> Bool {
+        userDefaults.object(forKey: openEditorAfterScreenshotKey) as? Bool ?? defaultOpenEditorAfterScreenshot
+    }
+
+    static func saveOpenEditorAfterScreenshot(
+        _ isEnabled: Bool,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(isEnabled, forKey: openEditorAfterScreenshotKey)
     }
 
     /// 保存されていない値や知らない値は PNG として読む
@@ -305,5 +322,40 @@ struct AppSettings {
             normalizedColor.colorComponents,
             forKey: quickLookBackgroundColorComponentsKey
         )
+    }
+
+    // MARK: - 注釈エディタ
+
+    static let annotationColorKey = "annotationColor"
+    static let annotationStrokeWidthKey = "annotationStrokeWidth"
+
+    /// 前回使った注釈の色。保存されていないか知らない値なら赤
+    static func loadAnnotationColor(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> AnnotationColor {
+        (userDefaults.object(forKey: annotationColorKey) as? Int)
+            .flatMap(AnnotationColor.init(rawValue:)) ?? .red
+    }
+
+    static func saveAnnotationColor(
+        _ color: AnnotationColor,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(color.rawValue, forKey: annotationColorKey)
+    }
+
+    /// 前回使った線の太さ。保存されていないか知らない値なら中
+    static func loadAnnotationStrokeWidth(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> AnnotationStrokeWidth {
+        (userDefaults.object(forKey: annotationStrokeWidthKey) as? Int)
+            .flatMap(AnnotationStrokeWidth.init(rawValue:)) ?? .medium
+    }
+
+    static func saveAnnotationStrokeWidth(
+        _ strokeWidth: AnnotationStrokeWidth,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(strokeWidth.rawValue, forKey: annotationStrokeWidthKey)
     }
 }

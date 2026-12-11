@@ -66,6 +66,44 @@ enum AnnotationLayout {
         return Callout(body: body, textFrame: textFrame, tailTip: tailTip)
     }
 
+    /// 番号の円を囲む矩形。画像の端でも円が切れないよう内側へずらす
+    static func badgeFrame(for annotation: Annotation, metrics: AnnotationMetrics) -> CGRect {
+        let radius = metrics.badgeRadius(for: annotation.strokeWidth)
+        let frame = CGRect(
+            x: annotation.start.x - radius,
+            y: annotation.start.y - radius,
+            width: radius * 2,
+            height: radius * 2
+        )
+        return keepingInsideImage(frame, metrics: metrics, margin: metrics.lineWidth(for: annotation.strokeWidth))
+    }
+
+    /// 画像内へずらして描いた位置を注釈の座標へ書き戻す。
+    /// 表示位置と保存している座標がずれたままだと、ドラッグしてもしばらく動かないため
+    static func normalized(_ annotation: Annotation, metrics: AnnotationMetrics) -> Annotation {
+        let delta: CGVector
+        switch annotation.kind {
+        case .text:
+            let origin = textFrame(for: annotation, metrics: metrics).origin
+            delta = CGVector(dx: origin.x - annotation.start.x, dy: origin.y - annotation.start.y)
+            return annotation.translated(by: delta)
+        case .callout:
+            // しっぽの先は動かさず、本体の中心だけを表示位置へそろえる
+            let center = callout(for: annotation, metrics: metrics).body.center
+            var copy = annotation
+            copy.end = center
+            return copy
+        case .badge:
+            let center = badgeFrame(for: annotation, metrics: metrics).center
+            var copy = annotation
+            copy.start = center
+            copy.end = center
+            return copy
+        case .rectangle, .filledRectangle, .arrow:
+            return annotation
+        }
+    }
+
     /// 矩形が画像（周囲 margin を除く）からはみ出す場合に、はみ出す分だけ内側へずらす。
     /// 画像より大きい場合は左上をそろえる
     static func keepingInsideImage(_ rect: CGRect, metrics: AnnotationMetrics, margin: CGFloat) -> CGRect {
@@ -88,9 +126,12 @@ enum AnnotationLayout {
     static func bounds(for annotation: Annotation, metrics: AnnotationMetrics) -> CGRect {
         let lineWidth = metrics.lineWidth(for: annotation.strokeWidth)
         switch annotation.kind {
-        case .rectangle, .arrow:
+        case .rectangle, .filledRectangle, .arrow:
             return AnnotationGeometry.rect(from: annotation.start, to: annotation.end)
                 .insetBy(dx: -lineWidth * 2, dy: -lineWidth * 2)
+        case .badge:
+            return badgeFrame(for: annotation, metrics: metrics)
+                .insetBy(dx: -lineWidth, dy: -lineWidth)
         case .text:
             return textFrame(for: annotation, metrics: metrics)
                 .insetBy(dx: -lineWidth, dy: -lineWidth)
@@ -212,6 +253,12 @@ enum AnnotationRenderer {
             )
             context.addPath(path)
             context.strokePath()
+        case .filledRectangle:
+            // 下の内容が透けたり影でにじんだりしないよう、不透明な単色で塗る
+            context.setShadow(offset: .zero, blur: 0, color: nil)
+            context.fill(AnnotationGeometry.rect(from: annotation.start, to: annotation.end))
+        case .badge:
+            drawBadge(annotation, metrics: metrics, lineWidth: lineWidth, in: context)
         case .arrow:
             drawArrow(from: annotation.start, to: annotation.end, lineWidth: lineWidth, in: context)
         case .text:
@@ -247,6 +294,47 @@ enum AnnotationRenderer {
                 color: annotation.color.calloutTextColor
             )
         }
+    }
+
+    private static func drawBadge(
+        _ annotation: Annotation,
+        metrics: AnnotationMetrics,
+        lineWidth: CGFloat,
+        in context: CGContext
+    ) {
+        let frame = AnnotationLayout.badgeFrame(for: annotation, metrics: metrics)
+        context.fillEllipse(in: frame)
+
+        // 背景と同じ色でも円の形が分かるよう、白い細い輪郭を付ける
+        context.setShadow(offset: .zero, blur: 0, color: nil)
+        context.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.setLineWidth(max(lineWidth * 0.5, 1))
+        context.strokeEllipse(in: frame)
+
+        guard let number = annotation.number else {
+            return
+        }
+        let text = String(number)
+        let radius = frame.width / 2
+        let font = NSFont.monospacedDigitSystemFont(
+            ofSize: radius * (text.count > 1 ? 0.8 : 1.1),
+            weight: .bold
+        )
+        let attributed = NSAttributedString(
+            string: text,
+            attributes: [
+                .font: font,
+                .foregroundColor: NSColor(cgColor: annotation.color.badgeTextColor) ?? .white
+            ]
+        )
+        let size = attributed.size()
+        // 行の高さではなく字形の高さで中央に置き、数字が上下にずれないようにする
+        let glyphHeight = font.capHeight
+        let origin = CGPoint(
+            x: frame.midX - size.width / 2,
+            y: frame.midY - glyphHeight / 2 - (font.ascender - font.capHeight)
+        )
+        attributed.draw(at: origin)
     }
 
     private static func drawArrow(

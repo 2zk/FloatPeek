@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 @MainActor
 protocol ShortcutRegistering: AnyObject {
@@ -9,6 +9,9 @@ protocol ShortcutRegistering: AnyObject {
         for id: HotKeyAction,
         action: @escaping @MainActor () -> Void
     ) -> Bool
+
+    /// ショートカットの記録中は、登録済みのキーも記録できるよう一時的に外す
+    func setSuspended(_ isSuspended: Bool)
 }
 
 extension HotKeyManager: ShortcutRegistering {}
@@ -63,9 +66,13 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
 @MainActor
 final class SettingsViewModel: ObservableObject {
-    /// 記録し直したら前回の保存エラーは当てはまらないので消す
+    /// 記録し直したら前回の保存エラーは当てはまらないので消す。
+    /// 撮影側の「表示切り替えと同じ」エラーも、こちらを変えれば解消し得るので消す
     @Published var shortcut: KeyboardShortcut {
-        didSet { errorMessage = nil }
+        didSet {
+            errorMessage = nil
+            screenshotErrorMessage = nil
+        }
     }
     @Published var language: AppLanguage
     @Published var scaleImagesWithWindow: Bool
@@ -82,6 +89,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var copyScreenshotToClipboard: Bool
     @Published var screenshotFileFormat: ScreenshotFileFormat
     @Published var screenshotFileNameTemplate: String
+    @Published var openEditorAfterScreenshot: Bool
+    @Published private(set) var hasScreenCapturePermission: Bool
     @Published private(set) var screenshotErrorMessage: String?
     @Published var tabs: [FolderTab]
     @Published var selectedTabID: FolderTab.ID?
@@ -98,17 +107,16 @@ final class SettingsViewModel: ObservableObject {
         return nil
     }
 
-    var canReloadCurrentTab: Bool {
-        tabManager.selectedTab?.folderURL != nil
-    }
-
     private let preferences: AppPreferences
     private let localization: LocalizationManager
     private let tabManager: FolderTabManager
     private let updateSettings: UpdateSettingsManaging
     private let shortcutRegistrar: ShortcutRegistering
     private let folderChooser: FolderChoosing
-    private let onReloadCurrentTab: @MainActor () -> Void
+    private let screenCapturePermission: ScreenCapturePermissionProviding
+    private let openURL: @MainActor (URL) -> Void
+    private let directoryExists: (String) -> Bool
+    private let homeDirectory: URL
     private let onToggleWindow: @MainActor () -> Void
     private let onCaptureScreenshot: @MainActor () -> Void
 
@@ -120,7 +128,10 @@ final class SettingsViewModel: ObservableObject {
         updateSettings: UpdateSettingsManaging,
         shortcutRegistrar: ShortcutRegistering = HotKeyManager.shared,
         folderChooser: FolderChoosing = FolderManager(),
-        onReloadCurrentTab: @escaping @MainActor () -> Void,
+        screenCapturePermission: ScreenCapturePermissionProviding = ScreenCapturer(),
+        openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) },
+        directoryExists: @escaping (String) -> Bool = SettingsViewModel.directoryExists(atPath:),
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         onToggleWindow: @escaping @MainActor () -> Void,
         onCaptureScreenshot: @escaping @MainActor () -> Void = {}
     ) {
@@ -136,6 +147,8 @@ final class SettingsViewModel: ObservableObject {
         copyScreenshotToClipboard = preferences.copyScreenshotToClipboard
         screenshotFileFormat = preferences.screenshotFileFormat
         screenshotFileNameTemplate = preferences.screenshotFileNameTemplate
+        openEditorAfterScreenshot = preferences.openEditorAfterScreenshot
+        hasScreenCapturePermission = screenCapturePermission.hasPermission()
         automaticallyChecksForUpdates = updateSettings.automaticallyChecksForUpdates
         updateCheckFrequency = updateSettings.updateCheckFrequency
         tabs = tabManager.tabs
@@ -146,7 +159,10 @@ final class SettingsViewModel: ObservableObject {
         self.updateSettings = updateSettings
         self.shortcutRegistrar = shortcutRegistrar
         self.folderChooser = folderChooser
-        self.onReloadCurrentTab = onReloadCurrentTab
+        self.screenCapturePermission = screenCapturePermission
+        self.openURL = openURL
+        self.directoryExists = directoryExists
+        self.homeDirectory = homeDirectory
         self.onToggleWindow = onToggleWindow
         self.onCaptureScreenshot = onCaptureScreenshot
     }
@@ -210,9 +226,53 @@ final class SettingsViewModel: ObservableObject {
         screenshotFolderPath = folderURL.path
     }
 
-    /// 保存先を未設定に戻す（最初のフォルダタブ、なければデスクトップ）
+    /// 保存先を未設定に戻す（表示中のフォルダ、なければデスクトップ）
     func clearScreenshotFolder() {
         screenshotFolderPath = ""
+    }
+
+    /// 保存先が未設定のときに実際に使うフォルダ。下書きのタブと選択に従う
+    var defaultScreenshotFolderPath: String {
+        ScreenshotGeometry.resolveFolder(
+            customPath: "",
+            tabs: tabs,
+            selectedTabID: selectedTabID,
+            homeDirectory: homeDirectory
+        ).path
+    }
+
+    /// 設定したフォルダが見つからないときの警告。外付けディスクの取り外しなどもあるので、保存は止めない
+    var screenshotFolderWarning: String? {
+        let path = screenshotFolderPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty, !directoryExists(path) else {
+            return nil
+        }
+        return localization.localized(
+            "This folder does not exist. Screenshots cannot be saved until you choose another folder."
+        )
+    }
+
+    nonisolated static func directoryExists(atPath path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    func refreshScreenCapturePermission() {
+        hasScreenCapturePermission = screenCapturePermission.hasPermission()
+    }
+
+    /// システムの許可ダイアログを出す。システムが出さない2回目以降は、システム設定の画面収録を開く
+    func requestScreenCapturePermission() {
+        if !screenCapturePermission.requestPermission(),
+           let url = ScreenCapturer.screenRecordingSettingsURL {
+            openURL(url)
+        }
+        refreshScreenCapturePermission()
+    }
+
+    /// 記録欄の記録の開始・終了。記録中は登録済みのグローバルショートカットを止める
+    func setRecordingShortcut(_ isRecording: Bool) {
+        shortcutRegistrar.setSuspended(isRecording)
     }
 
     var isDefaultScreenshotFileNameTemplate: Bool {
@@ -254,24 +314,22 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
-    func reloadCurrentTab() {
-        guard canReloadCurrentTab else {
-            return
-        }
-        onReloadCurrentTab()
-    }
-
     @discardableResult
     func save() -> Bool {
+        // 記録中のまま保存されても、止めたショートカットを必ず戻す
+        shortcutRegistrar.setSuspended(false)
         errorMessage = nil
         screenshotErrorMessage = nil
 
-        guard shortcut.isValid else {
+        let toggleChanged = shortcut != preferences.shortcut
+        let screenshotChanged = screenshotShortcut != preferences.screenshotShortcut
+
+        if toggleChanged, !shortcut.isValid {
             errorMessage = localization.localized("Unsupported shortcut.")
             return false
         }
         if let screenshotShortcut {
-            guard screenshotShortcut.isValid else {
+            if screenshotChanged, !screenshotShortcut.isValid {
                 screenshotErrorMessage = localization.localized("Unsupported shortcut.")
                 return false
             }
@@ -283,38 +341,7 @@ final class SettingsViewModel: ObservableObject {
             }
         }
 
-        // 2つを入れ替えたときに古い登録とぶつからないよう、撮影側をいったん外してから登録し直す
-        shortcutRegistrar.registerShortcut(nil, for: .captureScreenshot, action: onCaptureScreenshot)
-
-        let didRegister = shortcutRegistrar.registerShortcut(
-            shortcut,
-            for: .toggleWindow,
-            action: onToggleWindow
-        )
-        guard didRegister else {
-            restoreSavedScreenshotShortcut()
-            errorMessage = localization.localized(
-                "Could not register this shortcut. It may already be used by another app."
-            )
-            return false
-        }
-
-        let didRegisterScreenshot = shortcutRegistrar.registerShortcut(
-            screenshotShortcut,
-            for: .captureScreenshot,
-            action: onCaptureScreenshot
-        )
-        guard didRegisterScreenshot else {
-            // 表示切り替えも保存済みの値へ戻し、設定を何も変えない
-            shortcutRegistrar.registerShortcut(
-                preferences.shortcut,
-                for: .toggleWindow,
-                action: onToggleWindow
-            )
-            restoreSavedScreenshotShortcut()
-            screenshotErrorMessage = localization.localized(
-                "Could not register this shortcut. It may already be used by another app."
-            )
+        guard registerChangedShortcuts(toggleChanged: toggleChanged, screenshotChanged: screenshotChanged) else {
             return false
         }
 
@@ -324,6 +351,7 @@ final class SettingsViewModel: ObservableObject {
         preferences.setCopyScreenshotToClipboard(copyScreenshotToClipboard)
         preferences.setScreenshotFileFormat(screenshotFileFormat)
         preferences.setScreenshotFileNameTemplate(screenshotFileNameTemplate)
+        preferences.setOpenEditorAfterScreenshot(openEditorAfterScreenshot)
         // 空欄で保存したときは既定の書式が欄に戻る
         screenshotFileNameTemplate = preferences.screenshotFileNameTemplate
         localization.language = language
@@ -338,6 +366,52 @@ final class SettingsViewModel: ObservableObject {
         updateSettings.setAutomaticallyChecksForUpdates(automaticallyChecksForUpdates)
         updateSettings.setUpdateCheckFrequency(updateCheckFrequency)
         errorMessage = nil
+        return true
+    }
+
+    /// 変えたショートカットだけを登録し直す。変えていないものの登録に失敗しても保存は止めない
+    /// （起動時に登録できなかったキーが残っていても、言語などほかの設定を保存できるようにする）
+    private func registerChangedShortcuts(toggleChanged: Bool, screenshotChanged: Bool) -> Bool {
+        // 2つを入れ替えたときに古い登録とぶつからないよう、撮影側をいったん外してから登録し直す
+        if toggleChanged, screenshotChanged {
+            shortcutRegistrar.registerShortcut(nil, for: .captureScreenshot, action: onCaptureScreenshot)
+        }
+
+        let didRegisterToggle = shortcutRegistrar.registerShortcut(
+            shortcut,
+            for: .toggleWindow,
+            action: onToggleWindow
+        )
+        if toggleChanged, !didRegisterToggle {
+            if screenshotChanged {
+                restoreSavedScreenshotShortcut()
+            }
+            errorMessage = localization.localized(
+                "Could not register this shortcut. It may already be used by another app."
+            )
+            return false
+        }
+
+        let didRegisterScreenshot = shortcutRegistrar.registerShortcut(
+            screenshotShortcut,
+            for: .captureScreenshot,
+            action: onCaptureScreenshot
+        )
+        if screenshotChanged, !didRegisterScreenshot {
+            // 表示切り替えも保存済みの値へ戻し、設定を何も変えない
+            if toggleChanged {
+                shortcutRegistrar.registerShortcut(
+                    preferences.shortcut,
+                    for: .toggleWindow,
+                    action: onToggleWindow
+                )
+            }
+            restoreSavedScreenshotShortcut()
+            screenshotErrorMessage = localization.localized(
+                "Could not register this shortcut. It may already be used by another app."
+            )
+            return false
+        }
         return true
     }
 

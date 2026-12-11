@@ -6,6 +6,7 @@ import SwiftUI
 struct AnnotationCanvasView: NSViewRepresentable {
     @ObservedObject var document: AnnotationDocument
     let onCopy: () -> Void
+    let onCopyAndClose: () -> Void
     let onSave: () -> Void
     let onClose: () -> Void
 
@@ -24,13 +25,14 @@ struct AnnotationCanvasView: NSViewRepresentable {
             view.document = document
         }
         view.onCopy = onCopy
+        view.onCopyAndClose = onCopyAndClose
         view.onSave = onSave
         view.onClose = onClose
         view.needsDisplay = true
     }
 }
 
-final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
+final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate, NSUserInterfaceValidations {
     var document: AnnotationDocument {
         didSet {
             cancelTextEditing()
@@ -41,6 +43,7 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
     }
 
     var onCopy: () -> Void = {}
+    var onCopyAndClose: () -> Void = {}
     var onSave: () -> Void = {}
     var onClose: () -> Void = {}
 
@@ -52,6 +55,8 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
     static let hitTolerance: CGFloat = 6
     /// 先端や角のハンドルをつかむときの当たり判定の半径（画面上のポイント）
     static let handleHitRadius: CGFloat = 8
+    /// テキストや番号を置ける範囲として、画像の外側に許す余裕（画面上のポイント）
+    static let placementTolerance: CGFloat = 4
 
     private enum Interaction {
         case none
@@ -64,9 +69,11 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
     private static let toolKeyCodes: [Int: AnnotationTool] = [
         kVK_ANSI_V: .select,
         kVK_ANSI_R: .rectangle,
+        kVK_ANSI_F: .fill,
         kVK_ANSI_A: .arrow,
         kVK_ANSI_T: .text,
-        kVK_ANSI_B: .callout
+        kVK_ANSI_B: .callout,
+        kVK_ANSI_N: .badge
     ]
 
     private static let colorKeyCodes: [Int: AnnotationColor] = [
@@ -93,6 +100,9 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
         self.document = document
         super.init(frame: .zero)
         observeDocument()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        setAccessibilityLabel(localized("Image with annotations"))
     }
 
     @available(*, unavailable)
@@ -239,6 +249,7 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
     // MARK: - マウス操作
 
     override func mouseDown(with event: NSEvent) {
+        document.disarmDiscard()
         commitTextEditing()
         window?.makeFirstResponder(self)
 
@@ -285,13 +296,34 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
         case .select:
             interaction = .none
         case .text:
+            // 画像の外の余白をクリックしたときは、画像の端に注釈を作らない
+            guard isInsidePlacementArea(viewPoint) else {
+                interaction = .none
+                return
+            }
             let annotation = makeAnnotation(kind: .text, start: clampedPoint, end: clampedPoint)
             document.appendDraft(annotation)
             beginTextEditing(annotation.id, isNew: true)
             interaction = .none
-        case .rectangle, .arrow, .callout:
+        case .badge:
+            guard isInsidePlacementArea(viewPoint) else {
+                interaction = .none
+                return
+            }
+            // 押したままドラッグすれば位置を直せる。離すまでを 1 回の取り消し単位にする
+            var annotation = makeAnnotation(kind: .badge, start: clampedPoint, end: clampedPoint)
+            annotation.number = document.nextBadgeNumber
+            document.appendDraft(annotation)
+            interaction = .moving(annotation.id, lastPoint: clampedPoint)
+        case .rectangle, .fill, .arrow, .callout:
             interaction = .pendingCreation(start: clampedPoint, viewStart: viewPoint)
         }
+    }
+
+    private func isInsidePlacementArea(_ viewPoint: CGPoint) -> Bool {
+        imageRect
+            .insetBy(dx: -Self.placementTolerance, dy: -Self.placementTolerance)
+            .contains(viewPoint)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -331,11 +363,14 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
         switch currentInteraction {
         case .none:
             return
-        case .moving, .adjusting:
+        case let .moving(id, _):
+            document.normalizePosition(of: id)
             document.endChange()
-        case let .pendingCreation(start, _):
-            // 吹き出しはクリックだけでも、しっぽなしで置けるようにする
-            guard document.tool == .callout else {
+        case .adjusting:
+            document.endChange()
+        case let .pendingCreation(start, viewStart):
+            // 吹き出しはクリックだけでも、しっぽなしで置けるようにする（画像の外の余白では作らない）
+            guard document.tool == .callout, isInsidePlacementArea(viewStart) else {
                 return
             }
             let annotation = makeAnnotation(kind: .callout, start: start, end: start)
@@ -370,6 +405,9 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
         }
 
         let keyCode = Int(event.keyCode)
+        if keyCode != kVK_Escape {
+            document.disarmDiscard()
+        }
         switch keyCode {
         case kVK_Delete, kVK_ForwardDelete:
             document.removeSelected()
@@ -408,6 +446,17 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
             return true
         }
 
+        if keyCode == kVK_Return || keyCode == kVK_ANSI_KeypadEnter, modifiers == .command {
+            // 日本語の変換中は、変換の確定を優先する
+            if let editor = textField?.currentEditor() as? NSTextView, editor.hasMarkedText() {
+                return super.performKeyEquivalent(with: event)
+            }
+            commitTextEditing()
+            window?.makeFirstResponder(self)
+            onCopyAndClose()
+            return true
+        }
+
         if let editor = textField?.currentEditor() as? NSTextView {
             // 文字を選択していない入力中の ⌘C は、入力を確定して画像をコピーする（Return を挟まずに貼り付けられる）
             if keyCode == kVK_ANSI_C, modifiers == .command,
@@ -424,23 +473,60 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
             return super.performKeyEquivalent(with: event)
         }
 
+        // 編集メニューのキー相当より先にここで受け、1 回の押下で 1 回だけ動かす。
+        // メニューからのクリックは下の undo(_:) などで受ける
         switch (keyCode, modifiers) {
         case (kVK_ANSI_Z, .command):
-            // ドラッグ中に履歴を動かすと、その後の変更が履歴に乗らなくなるため無視する
-            if isIdle {
-                document.undo()
-            }
+            undo(nil)
             return true
         case (kVK_ANSI_Z, [.command, .shift]):
-            if isIdle {
-                document.redo()
-            }
+            redo(nil)
             return true
         case (kVK_ANSI_C, .command):
-            onCopy()
+            copy(nil)
             return true
         default:
             return super.performKeyEquivalent(with: event)
+        }
+    }
+
+    // MARK: - 編集メニュー
+
+    @objc func undo(_ sender: Any?) {
+        // ドラッグ中に履歴を動かすと、その後の変更が履歴に乗らなくなるため無視する
+        guard isIdle else {
+            return
+        }
+        document.undo()
+    }
+
+    @objc func redo(_ sender: Any?) {
+        guard isIdle else {
+            return
+        }
+        document.redo()
+    }
+
+    @objc func copy(_ sender: Any?) {
+        onCopy()
+    }
+
+    @objc func delete(_ sender: Any?) {
+        document.removeSelected()
+    }
+
+    func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)):
+            return isIdle && document.canUndo
+        case #selector(redo(_:)):
+            return isIdle && document.canRedo
+        case #selector(delete(_:)):
+            return document.selectedID != nil
+        case #selector(copy(_:)):
+            return true
+        default:
+            return false
         }
     }
 
@@ -516,10 +602,14 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        if commandSelector == #selector(NSResponder.insertNewline(_:))
-            || commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
             commitTextEditing()
             window?.makeFirstResponder(self)
+            return true
+        }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            // Esc は入力の取り消し。新しい注釈は消し、再編集は元の文字へ戻す
+            cancelTextInput()
             return true
         }
         return false
@@ -544,10 +634,23 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
                 document.discardWithinChange(id)
             } else {
                 document.update(id) { $0.text = text }
+                // 画像の端で内側へずらして表示した位置を座標へ書き戻し、ドラッグですぐ動くようにする
+                document.normalizePosition(of: id)
             }
         }
         document.editingTextID = nil
         document.endChange()
+        needsDisplay = true
+    }
+
+    /// 入力を取り消して、入力を始める前の状態へ戻す
+    private func cancelTextInput() {
+        guard let field = textField else {
+            return
+        }
+        removeTextField(field)
+        document.cancelPendingChange()
+        window?.makeFirstResponder(self)
         needsDisplay = true
     }
 

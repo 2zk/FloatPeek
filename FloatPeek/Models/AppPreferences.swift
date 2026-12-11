@@ -17,6 +17,7 @@ final class AppPreferences: ObservableObject {
     @Published private(set) var copyScreenshotToClipboard: Bool
     @Published private(set) var screenshotFileFormat: ScreenshotFileFormat
     @Published private(set) var screenshotFileNameTemplate: String
+    @Published private(set) var openEditorAfterScreenshot: Bool
 
     private let userDefaults: PreferencesStoring
 
@@ -33,6 +34,7 @@ final class AppPreferences: ObservableObject {
         copyScreenshotToClipboard = AppSettings.loadCopyScreenshotToClipboard(from: userDefaults)
         screenshotFileFormat = AppSettings.loadScreenshotFileFormat(from: userDefaults)
         screenshotFileNameTemplate = AppSettings.loadScreenshotFileNameTemplate(from: userDefaults)
+        openEditorAfterScreenshot = AppSettings.loadOpenEditorAfterScreenshot(from: userDefaults)
     }
 
     func setShortcut(_ shortcut: KeyboardShortcut) {
@@ -89,5 +91,27 @@ final class AppPreferences: ObservableObject {
     func setScreenshotFileNameTemplate(_ template: String) {
         AppSettings.saveScreenshotFileNameTemplate(template, to: userDefaults)
         screenshotFileNameTemplate = AppSettings.loadScreenshotFileNameTemplate(from: userDefaults)
+    }
+
+    func setOpenEditorAfterScreenshot(_ isEnabled: Bool) {
+        AppSettings.saveOpenEditorAfterScreenshot(isEnabled, to: userDefaults)
+        openEditorAfterScreenshot = isEnabled
+    }
+
+    // MARK: - 注釈エディタ
+
+    /// エディタを開くときの初期値として読むだけなので、変更は公開しない
+    private(set) lazy var annotationColor: AnnotationColor = AppSettings.loadAnnotationColor(from: userDefaults)
+    private(set) lazy var annotationStrokeWidth: AnnotationStrokeWidth =
+        AppSettings.loadAnnotationStrokeWidth(from: userDefaults)
+
+    func setAnnotationColor(_ color: AnnotationColor) {
+        AppSettings.saveAnnotationColor(color, to: userDefaults)
+        annotationColor = color
+    }
+
+    func setAnnotationStrokeWidth(_ strokeWidth: AnnotationStrokeWidth) {
+        AppSettings.saveAnnotationStrokeWidth(strokeWidth, to: userDefaults)
+        annotationStrokeWidth = strokeWidth
     }
 }

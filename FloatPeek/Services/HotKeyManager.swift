@@ -7,6 +7,8 @@ enum HotKeyAction: UInt32, CaseIterable {
     case toggleWindow = 1
     /// 範囲を選んでスクリーンショットを撮る
     case captureScreenshot = 2
+    /// 範囲選択中の Esc。選択画面がキー入力を受け取れなくなっても閉じられるよう、選択中だけ登録する
+    case cancelScreenshot = 3
 }
 
 @MainActor
@@ -23,6 +25,8 @@ final class HotKeyManager {
     private var eventHandler: EventHandlerRef?
     private var registrations: [HotKeyAction: Registration] = [:]
     private var actions: [HotKeyAction: @MainActor () -> Void] = [:]
+    /// 一時停止中に外したショートカット。nil なら停止していない
+    private var suspendedShortcuts: [HotKeyAction: KeyboardShortcut]?
 
     private init() {}
 
@@ -33,6 +37,9 @@ final class HotKeyManager {
         for id: HotKeyAction,
         action: @escaping @MainActor () -> Void
     ) -> Bool {
+        // 停止中に登録し直したものは、再開時に古い値で戻さない
+        suspendedShortcuts?[id] = nil
+
         guard let shortcut else {
             unregisterHotKey(for: id)
             actions[id] = nil
@@ -62,6 +69,28 @@ final class HotKeyManager {
 
         actions[id] = action
         return true
+    }
+
+    /// ショートカットの記録中は、登録済みのキーを押しても記録できるよう一時的に外す
+    func setSuspended(_ isSuspended: Bool) {
+        if isSuspended {
+            guard suspendedShortcuts == nil else {
+                return
+            }
+            suspendedShortcuts = registrations.mapValues(\.shortcut)
+            HotKeyAction.allCases.forEach(unregisterHotKey(for:))
+        } else {
+            guard let shortcuts = suspendedShortcuts else {
+                return
+            }
+            suspendedShortcuts = nil
+            for (id, shortcut) in shortcuts where registrations[id] == nil {
+                let status = registerHotKey(shortcut, for: id)
+                if status != noErr {
+                    NSLog("FloatPeek: failed to restore global shortcut %@. status=%d", shortcut.displayName, status)
+                }
+            }
+        }
     }
 
     private func installEventHandlerIfNeeded() -> Bool {

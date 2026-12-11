@@ -94,11 +94,20 @@ enum ScreenshotGeometry {
         return pixelRect
     }
 
-    /// 保存先: 設定したフォルダ、なければ最初のフォルダタブ、それもなければデスクトップ
-    static func resolveFolder(customPath: String, tabs: [FolderTab], homeDirectory: URL) -> URL {
+    /// 保存先: 設定したフォルダ、なければ表示中のタブのフォルダ、なければ最初のフォルダタブ、それもなければデスクトップ。
+    /// 表示中のタブを優先するのは、撮った画像がすぐ一覧に出るようにするため
+    static func resolveFolder(
+        customPath: String,
+        tabs: [FolderTab],
+        selectedTabID: FolderTab.ID?,
+        homeDirectory: URL
+    ) -> URL {
         let trimmedPath = customPath.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedPath.isEmpty {
             return URL(fileURLWithPath: trimmedPath, isDirectory: true)
+        }
+        if let selectedFolder = tabs.first(where: { $0.id == selectedTabID })?.folderURL {
+            return selectedFolder
         }
         if let tabFolder = tabs.lazy.compactMap(\.folderURL).first {
             return tabFolder

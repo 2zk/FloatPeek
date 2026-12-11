@@ -68,10 +68,13 @@ struct KeyboardShortcut: Equatable {
         self.carbonModifiers = carbonModifiers
     }
 
+    /// ⌘・⌃・⌥ のいずれかが必要。Shift だけだと、ほかのアプリで大文字が打てなくなるため
+    static let requiredModifierMask = UInt32(cmdKey | optionKey | controlKey)
+
     init?(event: NSEvent) {
         let carbonModifiers = Self.carbonModifiers(from: event.modifierFlags)
 
-        guard carbonModifiers != 0 else {
+        guard carbonModifiers & Self.requiredModifierMask != 0 else {
             return nil
         }
 

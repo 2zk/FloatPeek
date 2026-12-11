@@ -7,6 +7,7 @@ final class ScreenshotOverlayController: ScreenshotSelecting {
     private var windows: [ScreenshotOverlayWindow] = []
     private var completion: (@MainActor (ScreenshotSelection?) -> Void)?
     private var screenChangeObserver: NSObjectProtocol?
+    private var workspaceObservers: [NSObjectProtocol] = []
 
     func selectArea(on screens: [CapturedScreen], completion: @escaping @MainActor (ScreenshotSelection?) -> Void) {
         // 前回の選択が残っていたらキャンセル扱いで閉じる
@@ -23,7 +24,8 @@ final class ScreenshotOverlayController: ScreenshotSelecting {
 
         // カーソルがある画面の選択画面を、キー入力（Esc）を受け取れるようにする
         let mouseLocation = NSEvent.mouseLocation
-        let keyWindow = windows.first { $0.frame.contains(mouseLocation) } ?? windows.first
+        // 画面の上端・右端ちょうどでも外れないよう、AppKit と同じ判定を使う
+        let keyWindow = windows.first { NSMouseInRect(mouseLocation, $0.frame, false) } ?? windows.first
         for window in windows where window !== keyWindow {
             window.orderFrontRegardless()
         }
@@ -41,6 +43,28 @@ final class ScreenshotOverlayController: ScreenshotSelecting {
                 self?.finish(with: nil)
             }
         }
+
+        // 選択画面がキー入力を受け取れなくなっても Esc で閉じられるよう、選択中だけ Esc を登録する
+        HotKeyManager.shared.registerShortcut(
+            KeyboardShortcut(keyCode: UInt32(kVK_Escape), carbonModifiers: 0),
+            for: .cancelScreenshot
+        ) { [weak self] in
+            self?.finish(with: nil)
+        }
+
+        // 別のアプリや Space へ移ったら、古い静止画が残らないようやめる
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        workspaceObservers = [
+            NSWorkspace.activeSpaceDidChangeNotification,
+            NSWorkspace.didActivateApplicationNotification,
+            NSWorkspace.screensDidSleepNotification
+        ].map { name in
+            workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.finish(with: nil)
+                }
+            }
+        }
     }
 
     private func finish(with selection: ScreenshotSelection?) {
@@ -48,6 +72,9 @@ final class ScreenshotOverlayController: ScreenshotSelecting {
             NotificationCenter.default.removeObserver(screenChangeObserver)
             self.screenChangeObserver = nil
         }
+        workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        workspaceObservers = []
+        HotKeyManager.shared.registerShortcut(nil, for: .cancelScreenshot) {}
         windows.forEach { window in
             window.selectionView.onFinish = nil
             window.orderOut(nil)
@@ -158,7 +185,7 @@ final class ScreenshotSelectionView: NSView {
             return
         }
         let screenPoint = NSEvent.mouseLocation
-        if window.frame.contains(screenPoint) {
+        if NSMouseInRect(screenPoint, window.frame, false) {
             let windowPoint = window.convertPoint(fromScreen: screenPoint)
             update(mouseLocation: convert(windowPoint, from: nil), selection: selection)
         } else {
