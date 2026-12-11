@@ -156,7 +156,7 @@ final class SparkleUpdateLifecycleDelegate: NSObject, SPUUpdaterDelegate {
     private let dismissSettings: () -> Void
     private let endAttachedSheets: () -> Void
     private let hasAttachedSheets: () -> Bool
-    private let schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void
+    private let schedule: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void
     private let requestApplicationTermination: () -> Void
 
     init(
@@ -167,9 +167,11 @@ final class SparkleUpdateLifecycleDelegate: NSObject, SPUUpdaterDelegate {
         hasAttachedSheets: @escaping () -> Bool = {
             NSApp.windows.contains { $0.attachedSheet != nil }
         },
-        schedule: @escaping (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, action in
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                MainActor.assumeIsolated(action)
+        schedule: @escaping @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, action in
+            // メインアクター上で待ってから実行し、Sendable でないクロージャをスレッド間で受け渡さない
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(delay))
+                action()
             }
         },
         requestApplicationTermination: @escaping () -> Void = {

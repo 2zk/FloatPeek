@@ -154,12 +154,14 @@ final class ShortcutRecorderNSView: NSView {
         eventMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] event in
-            MainActor.assumeIsolated {
+            // NSEvent は Sendable ではないため、メインアクターの外へは「消費したか」だけを返す
+            let consumed = MainActor.assumeIsolated { [weak self] in
                 guard let self else {
-                    return event
+                    return false
                 }
-                return self.handleWhileRecording(event)
+                return self.handleWhileRecording(event) == nil
             }
+            return consumed ? nil : event
         }
         resignKeyObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification,
