@@ -6,46 +6,15 @@
 
 ## 日本語
 
-スクリーンショットをチャットへ投稿するたびに、Finder で保存先を開いていませんか？
+フォルダの中身を、小さなウィンドウでいつも見えるところに置いておける Mac アプリです。
 
-FloatPeek は、スクリーンショットなどを保存したフォルダを、小さなフローティングウィンドウで素早く確認するための macOS ファイルブラウザです。通常のデスクトップ作業中はほかのアプリより前面に置き、macOS のスクリーンショットに近い `⌘⇧1` で表示・非表示を切り替えられます。必要な画像を見つけたら、そのままチャットアプリへドラッグ＆ドロップできます。
-
-撮影と簡単な注釈も FloatPeek の中で済ませられます。ショートカットで範囲を選んで撮影し、赤い四角や矢印、テキスト、吹き出しで伝えたい部分を強調したら、`⌘↩` でコピーして Slack や AI ツールへそのまま貼り付けられます。「プレビュー」を開いてマークアップするより少ない手数で、伝わるスクリーンショットを渡せます。
-
-画像だけでなく、PDF のサムネイルや一般文書のファイルアイコンも表示できます。
+- `⌘⇧1` で表示・非表示
+- 画像はそのままチャットへドラッグ
+- 撮影して、枠や矢印を書き込み、`⌘↩` でコピー
 
 <p align="center">
   <img src="docs/images/floatpeek-ja.png" alt="FloatPeek のウィンドウにスクリーンショットのサムネイルを一覧表示した画面" width="308">
 </p>
-
-### こんな人に向いています
-
-- スクリーンショットや画像をチャットへ頻繁に投稿する
-- Finder の大きなウィンドウを開かず、特定フォルダのファイルを省スペースで一覧したい
-- 画像置き場を通常のデスクトップ作業中はほかのアプリより前面に置きたい
-- macOS のスクリーンショットに近いショートカットで素早く呼び出したい
-- スクリーンショットの一部を強調してから、チャットや AI ツールへ手早く渡したい
-
-### 主な機能
-
-- 小さなフローティングウィンドウによるファイル一覧
-- `⌘⇧1`（変更可能）によるウィンドウの表示・非表示
-- 複数フォルダの登録、並び替え、切り替え
-- 画像と PDF のサムネイル、一般文書のファイルアイコン表示
-- 表示するファイル拡張子の選択
-- ファイル名、変更日、追加日による並び替え
-- 単一選択、複数選択、範囲選択
-- Quick Look プレビュー
-- 既定アプリで開く（画像のダブルクリックは、プレビューで開くか FloatPeek のエディタで開くかを選択可能）
-- ファイルまたはファイルパスのコピー
-- Finder での表示、ゴミ箱への移動
-- 外部アプリへのドラッグ＆ドロップ
-- フォルダ変更の監視と自動再読み込み
-- 範囲指定スクリーンショット（ショートカットで撮影し、表示中のフォルダへ保存。クリップボードへのコピーとエディタで開くのが既定）
-- 画像注釈エディタ（四角、塗りつぶし、矢印、テキスト、吹き出し、番号。`⌘↩` でコピーして閉じる。`⌘S` で PNG か JPEG を選んで別名保存。画像に写った QR コードの読み取り）
-- 日本語・英語表示
-- ウィンドウ位置とサイズの保存
-- 毎週（設定で毎日・毎月へ変更可能）の自動アップデート確認と承認後のインストール
 
 ### 動作環境
 
@@ -212,46 +181,15 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 
 ## English
 
-Do you open Finder every time you want to post a screenshot in a chat?
+FloatPeek keeps a folder's contents in a small window that stays within reach on your Mac.
 
-FloatPeek is a macOS file browser that keeps folders containing screenshots and other files within easy reach in a small floating window. During normal desktop work, keep it above other apps and press `⌘⇧1`—a shortcut familiar to macOS screenshot users—to show or hide it. When you find the image you need, drag it straight into your chat app.
-
-You can also capture and annotate without leaving FloatPeek. Select an area with a shortcut, highlight what matters with red rectangles, arrows, text, or callouts, then press `⌘↩` to copy it and paste it straight into Slack or an AI tool—in fewer steps than opening Preview and its markup tools.
-
-FloatPeek also displays PDF thumbnails and file icons for common documents.
+- Show or hide it with `⌘⇧1`
+- Drag images straight into your chat app
+- Capture an area, mark it up, and copy it with `⌘↩`
 
 <p align="center">
   <img src="docs/images/floatpeek-en.png" alt="FloatPeek window showing a list of screenshot thumbnails" width="308">
 </p>
-
-### Who FloatPeek is for
-
-- People who frequently share screenshots or images in chat apps
-- People who want a compact view of a specific folder without opening a full Finder window
-- People who want to keep an image folder above other apps during normal desktop work
-- People who want quick access with a shortcut similar to macOS screenshot shortcuts
-- People who want to highlight part of a screenshot before quickly sharing it in a chat or with an AI tool
-
-### Features
-
-- Browse files in a small floating window
-- Show or hide the window with `⌘⇧1` (customizable)
-- Register, reorder, and switch between multiple folders
-- Display thumbnails for images and PDFs and file icons for common documents
-- Choose which file extensions to display
-- Sort by file name, date modified, or date added
-- Single, multiple, and range selection
-- Quick Look previews
-- Open files with their default apps (double-clicking an image can open it in Preview or the FloatPeek editor)
-- Copy files or file paths
-- Reveal files in Finder or move them to Trash
-- Drag files into other apps
-- Monitor the visible folder and reload automatically
-- Area screenshots with a shortcut, saved to the visible folder (copied to the clipboard and opened in the editor by default)
-- Image annotation editor: rectangles, filled rectangles, arrows, text, callouts, and numbers; `⌘↩` copies and closes, `⌘S` saves a copy as PNG or JPEG, and QR codes in the image can be read
-- English and Japanese interfaces
-- Restore the saved window position and size
-- Check for updates weekly by default (daily or monthly in Settings) and install only after approval
 
 ### Requirements
 
