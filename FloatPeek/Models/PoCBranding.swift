@@ -5,7 +5,8 @@ import SwiftUI
 /// 画像編集 PoC ブランチのビルドを main 版と見分けるための設定。
 /// main へ取り込むときは、このファイルと参照箇所を削除する
 enum PoCBranding {
-    static let isEnabled = true
+    /// main 版では無効。PoC 版として見分けたいビルドだけ true にする
+    static let isEnabled = false
     static let appName = "FloatPeek PoC"
     static let badgeText = "PoC"
     static let tintColor = NSColor.systemOrange

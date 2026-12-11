@@ -91,7 +91,7 @@
 "Tab %d" = "Folder %d";
 "Drag to reorder" = "Drag to reorder";
 
-/* 画像注釈エディタ（PoC） */
+/* 画像注釈エディタ */
 "Edit Image" = "Edit Image";
 "Edit — %@" = "Edit — %@";
 "Select" = "Select";
