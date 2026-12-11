@@ -64,9 +64,11 @@ Finder の代替ではなく、スクリーンショットなど頻繁に参照�
 | フォルダ監視 | FSEvents + DispatchSource |
 | 永続化 | UserDefaults |
 | ビルド | Xcode / xcodebuild |
-| Bundle ID | `com.floatpeek.FloatPeek` |
+| Bundle ID | `com.floatpeek.FloatPeek`（Debug 構成は `com.floatpeek.FloatPeek.debug`） |
 | Swift Concurrency | `SWIFT_STRICT_CONCURRENCY = complete` |
 | 外部依存 | なし |
+
+Debug 構成のバンドルID を分けるのは、テストや開発で作られるビルドを macOS が配布版と取り違え、システム設定からの再起動で開発用ビルドが起動したり、画面収録の許可や設定が混ざったりしないようにするため。
 
 アプリは Dock に表示する通常アプリとして動作する。App Sandbox は無効前提で、ユーザーが選択したフォルダパスを直接保存する。
 
