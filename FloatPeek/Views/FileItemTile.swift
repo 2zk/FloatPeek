@@ -79,6 +79,7 @@ struct FileItemTile: View {
         .overlay(
             FileDragInteractionView(
                 isSelected: isSelected,
+                canEditImage: file.isEditableImage,
                 dragURLs: dragURLs,
                 onSelect: onSelect,
                 onAction: onAction

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct FileDragInteractionView: NSViewRepresentable {
     let isSelected: Bool
+    let canEditImage: Bool
     let dragURLs: () -> [URL]
     let onSelect: (FileBrowserViewModel.SelectionMode) -> Void
     let onAction: (FileAction) -> Void
@@ -19,6 +20,7 @@ struct FileDragInteractionView: NSViewRepresentable {
 
     private func update(_ view: FileDragInteractionNSView) {
         view.isSelected = isSelected
+        view.canEditImage = canEditImage
         view.dragURLs = dragURLs
         view.onSelect = onSelect
         view.onAction = onAction
@@ -27,6 +29,7 @@ struct FileDragInteractionView: NSViewRepresentable {
 
 final class FileDragInteractionNSView: NSView, NSDraggingSource {
     var isSelected = false
+    var canEditImage = false
     var dragURLs: (() -> [URL])?
     var onSelect: ((FileBrowserViewModel.SelectionMode) -> Void)?
     var onAction: ((FileAction) -> Void)?
@@ -116,6 +119,9 @@ final class FileDragInteractionNSView: NSView, NSDraggingSource {
         let menu = NSMenu()
         menu.addItem(makeMenuItem(for: .open))
         menu.addItem(makeMenuItem(for: .preview))
+        if canEditImage {
+            menu.addItem(makeMenuItem(for: .edit))
+        }
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(for: .copy))
         menu.addItem(makeMenuItem(for: .copyPath))
@@ -155,11 +161,10 @@ final class FileDragInteractionNSView: NSView, NSDraggingSource {
         let item = NSMenuItem(
             title: Self.menuTitle(for: action),
             action: #selector(performMenuAction(_:)),
-            keyEquivalent: action == .copy ? "c" : ""
+            keyEquivalent: Self.keyEquivalent(for: action)
         )
-        if action == .copy {
-            item.keyEquivalentModifierMask = .command
-        }
+        // 既定の修飾キーは ⌘ のため、修飾なしの E は明示的に空にする
+        item.keyEquivalentModifierMask = action == .copy ? .command : []
         item.target = self
         item.representedObject = action
         return item
@@ -172,12 +177,22 @@ final class FileDragInteractionNSView: NSView, NSDraggingSource {
         onAction?(action)
     }
 
+    private static func keyEquivalent(for action: FileAction) -> String {
+        switch action {
+        case .copy: "c"
+        case .edit: "e"
+        default: ""
+        }
+    }
+
     private static func menuTitle(for action: FileAction) -> String {
         switch action {
         case .open:
             localized("Open")
         case .preview:
             localized("Quick Look")
+        case .edit:
+            localized("Edit Image")
         case .copy:
             localized("Copy")
         case .copyPath:

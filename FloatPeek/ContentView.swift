@@ -13,6 +13,8 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            PoCBadgeBar()
+
             HeaderView(
                 tabs: tabManager.tabs,
                 selectedTabID: tabManager.selectedTabID,
@@ -211,6 +213,8 @@ struct ContentView: View {
             return viewModel.selectAllFiles()
         case .copy:
             return viewModel.copySelectedFiles()
+        case .editImage:
+            return viewModel.editSelectedImage()
         case .moveToTrash:
             return viewModel.moveSelectedFilesToTrash()
         case .selectNextTab:

@@ -103,6 +103,7 @@ enum HandledKey: Sendable {
     case arrow(FileSelection.Direction, extendingSelection: Bool)
     case selectAll
     case copy
+    case editImage
     case moveToTrash
     case selectNextTab
     case selectPreviousTab
@@ -130,6 +131,8 @@ enum HandledKey: Sendable {
             self = .selectAll
         case kVK_ANSI_C where modifiers == .command:
             self = .copy
+        case kVK_ANSI_E where modifiers.isEmpty && !event.isARepeat:
+            self = .editImage
         case kVK_Tab where modifiers == .control:
             self = .selectNextTab
         case kVK_Tab where modifiers == [.control, .shift]:

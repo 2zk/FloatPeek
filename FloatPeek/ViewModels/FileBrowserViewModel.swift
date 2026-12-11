@@ -3,6 +3,7 @@ import Foundation
 enum FileAction: CaseIterable {
     case open
     case preview
+    case edit
     case copy
     case copyPath
     case revealInFinder
@@ -40,6 +41,7 @@ final class FileBrowserViewModel: ObservableObject {
     private let fileOpener: FileOpening
     private let fileActionManager: FileActionHandling
     private let filePreviewer: FilePreviewing
+    private let imageEditor: ImageEditing
     private let folderMonitor: FolderMonitoring
     private var shouldMonitorFolder = false
     private var isRenamingFile = false
@@ -57,12 +59,14 @@ final class FileBrowserViewModel: ObservableObject {
         fileOpener: FileOpening = FileOpener(),
         fileActionManager: FileActionHandling = FileActionManager(),
         filePreviewer: FilePreviewing = QuickLookManager.shared,
+        imageEditor: ImageEditing = ImageEditorWindowController.shared,
         folderMonitor: FolderMonitoring = FolderMonitor()
     ) {
         self.fileLoader = fileLoader
         self.fileOpener = fileOpener
         self.fileActionManager = fileActionManager
         self.filePreviewer = filePreviewer
+        self.imageEditor = imageEditor
         self.folderMonitor = folderMonitor
         self.folderURL = initialFolderURL
         reload()
@@ -250,6 +254,8 @@ final class FileBrowserViewModel: ObservableObject {
             openFile(file)
         case .preview:
             previewFile(file)
+        case .edit:
+            editImage(file)
         case .copy:
             copyFiles(for: file)
         case .copyPath:
@@ -272,6 +278,36 @@ final class FileBrowserViewModel: ObservableObject {
             selectFile(file)
         }
         return filePreviewer.preview(fileURL: file.url)
+    }
+
+    /// 指定した画像を注釈エディタで開く
+    @discardableResult
+    func editImage(_ file: FileItem) -> Bool {
+        guard file.isEditableImage else {
+            return false
+        }
+
+        if !selectedFileIDs.contains(file.id) {
+            selectFile(file)
+        }
+
+        guard imageEditor.openEditor(for: file.url) else {
+            fileActionError = FileActionError(
+                title: localized("Could not open the image."),
+                message: file.fileName
+            )
+            return false
+        }
+        return true
+    }
+
+    /// 選択中の1枚の画像を注釈エディタで開く
+    @discardableResult
+    func editSelectedImage() -> Bool {
+        guard selectedFileIDs.count == 1, let selectedFile else {
+            return false
+        }
+        return editImage(selectedFile)
     }
 
     /// 選択中のファイルなら選択中の全ファイル、そうでなければ指定したファイルだけを対象にする

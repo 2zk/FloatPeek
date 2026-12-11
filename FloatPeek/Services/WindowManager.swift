@@ -45,6 +45,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         window.collectionBehavior.insert(.fullScreenAuxiliary)
         window.isReleasedWhenClosed = false
         window.delegate = self
+        PoCBranding.apply(to: window)
 
         if isNewWindow {
             restoreSavedFrame(to: window)

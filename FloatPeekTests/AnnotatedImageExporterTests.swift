@@ -1,0 +1,129 @@
+import AppKit
+import XCTest
+@testable import FloatPeek
+
+@MainActor
+final class AnnotatedImageExporterTests: XCTestCase {
+    private var temporaryDirectory: URL!
+
+    override func setUpWithError() throws {
+        temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: temporaryDirectory)
+        temporaryDirectory = nil
+    }
+
+    func testOutputURLAddsSuffixAndNumbersDuplicates() {
+        let source = URL(fileURLWithPath: "/shots/Screenshot 1.jpg")
+
+        XCTAssertEqual(
+            AnnotatedImageExporter.outputURL(for: source, fileExists: { _ in false }).lastPathComponent,
+            "Screenshot 1-edited.png"
+        )
+
+        let existing: Set<String> = ["Screenshot 1-edited.png", "Screenshot 1-edited-2.png"]
+        XCTAssertEqual(
+            AnnotatedImageExporter.outputURL(
+                for: source,
+                fileExists: { existing.contains($0.lastPathComponent) }
+            ).lastPathComponent,
+            "Screenshot 1-edited-3.png"
+        )
+    }
+
+    func testRenderKeepsPixelSizeAndDrawsRectangleInTopLeftCoordinates() throws {
+        let image = TestImages.solid(width: 400, height: 200)
+        let metrics = AnnotationMetrics(imageSize: CGSize(width: 400, height: 200))
+        let rectangle = Annotation(
+            kind: .rectangle,
+            start: CGPoint(x: 50, y: 20),
+            end: CGPoint(x: 150, y: 80),
+            color: .red,
+            strokeWidth: .thick
+        )
+
+        let rendered = try XCTUnwrap(
+            AnnotatedImageExporter.render(image: image, annotations: [rectangle], metrics: metrics)
+        )
+
+        XCTAssertEqual(rendered.width, 400)
+        XCTAssertEqual(rendered.height, 200)
+
+        // 上辺（y = 20）の中央は赤、四角の内側と画像の下部は元の白のまま
+        let topEdge = try pixel(in: rendered, x: 100, y: 20)
+        XCTAssertGreaterThan(topEdge.red, 200)
+        XCTAssertLessThan(topEdge.green, 100)
+
+        let inside = try pixel(in: rendered, x: 100, y: 50)
+        XCTAssertGreaterThan(inside.green, 200)
+
+        let bottom = try pixel(in: rendered, x: 100, y: 180)
+        XCTAssertGreaterThan(bottom.green, 200)
+    }
+
+    func testSaveWritesPNGNextToSourceWithoutOverwriting() throws {
+        let source = temporaryDirectory.appendingPathComponent("shot.png")
+        try Data("original".utf8).write(to: source)
+        let image = TestImages.solid(width: 10, height: 10, red: 0, green: 0, blue: 1)
+
+        let first = try AnnotatedImageExporter.save(image, nextTo: source)
+        let second = try AnnotatedImageExporter.save(image, nextTo: source)
+
+        XCTAssertEqual(first.lastPathComponent, "shot-edited.png")
+        XCTAssertEqual(second.lastPathComponent, "shot-edited-2.png")
+        XCTAssertEqual(try Data(contentsOf: source), Data("original".utf8))
+        XCTAssertNotNil(NSImage(contentsOf: first))
+    }
+
+    func testCopyToPasteboardWritesPNG() throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("FloatPeekTests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let image = TestImages.solid(width: 8, height: 8)
+
+        XCTAssertTrue(AnnotatedImageExporter.copyToPasteboard(image, pasteboard: pasteboard))
+
+        let data = try XCTUnwrap(pasteboard.data(forType: .png))
+        XCTAssertEqual(NSBitmapImageRep(data: data)?.pixelsWide, 8)
+    }
+
+    func testLoadImageReadsPixelSize() throws {
+        let url = temporaryDirectory.appendingPathComponent("load.png")
+        let data = try XCTUnwrap(AnnotatedImageExporter.pngData(from: TestImages.solid(width: 30, height: 20)))
+        try data.write(to: url)
+
+        let document = try XCTUnwrap(AnnotationDocument(contentsOf: url))
+
+        XCTAssertEqual(document.metrics.imageSize, CGSize(width: 30, height: 20))
+    }
+
+    /// 左上原点の座標で画素の RGB を取り出す
+    private func pixel(in image: CGImage, x: Int, y: Int) throws -> (red: UInt8, green: UInt8, blue: UInt8) {
+        var buffer = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(
+            CGContext(
+                data: &buffer,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        )
+        // CGContext は左下原点なので、対象の画素が (0, 0) に来るよう画像をずらして描く
+        context.draw(
+            image,
+            in: CGRect(
+                x: -CGFloat(x),
+                y: -CGFloat(image.height - 1 - y),
+                width: CGFloat(image.width),
+                height: CGFloat(image.height)
+            )
+        )
+        return (buffer[0], buffer[1], buffer[2])
+    }
+}

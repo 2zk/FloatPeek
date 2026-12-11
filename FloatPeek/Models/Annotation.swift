@@ -1,0 +1,296 @@
+import CoreGraphics
+import Foundation
+
+enum AnnotationTool: String, CaseIterable, Identifiable {
+    case select
+    case rectangle
+    case arrow
+    case text
+    case callout
+
+    var id: Self {
+        self
+    }
+
+    /// エディタ上で切り替えに使う1文字キー
+    var shortcutKey: String {
+        switch self {
+        case .select: "V"
+        case .rectangle: "R"
+        case .arrow: "A"
+        case .text: "T"
+        case .callout: "B"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .select: "cursorarrow"
+        case .rectangle: "rectangle"
+        case .arrow: "arrow.up.right"
+        case .text: "textformat"
+        case .callout: "bubble.left"
+        }
+    }
+
+    var titleKey: String {
+        switch self {
+        case .select: "Select"
+        case .rectangle: "Rectangle"
+        case .arrow: "Arrow"
+        case .text: "Text"
+        case .callout: "Callout"
+        }
+    }
+
+    var annotationKind: AnnotationKind? {
+        switch self {
+        case .select: nil
+        case .rectangle: .rectangle
+        case .arrow: .arrow
+        case .text: .text
+        case .callout: .callout
+        }
+    }
+
+    static func tool(forShortcutKey key: String) -> AnnotationTool? {
+        allCases.first { $0.shortcutKey.caseInsensitiveCompare(key) == .orderedSame }
+    }
+}
+
+enum AnnotationKind: Equatable {
+    case rectangle
+    case arrow
+    case text
+    case callout
+
+    var hasText: Bool {
+        self == .text || self == .callout
+    }
+}
+
+enum AnnotationColor: Int, CaseIterable, Identifiable {
+    case red
+    case yellow
+    case blue
+    case green
+    case black
+
+    var id: Self {
+        self
+    }
+
+    var components: (red: CGFloat, green: CGFloat, blue: CGFloat) {
+        switch self {
+        case .red: (0.93, 0.16, 0.16)
+        case .yellow: (1.0, 0.8, 0.0)
+        case .blue: (0.1, 0.45, 0.95)
+        case .green: (0.15, 0.7, 0.3)
+        case .black: (0.1, 0.1, 0.1)
+        }
+    }
+
+    var cgColor: CGColor {
+        let components = components
+        return CGColor(srgbRed: components.red, green: components.green, blue: components.blue, alpha: 1)
+    }
+
+    /// 白い吹き出しの中で読みやすい文字色
+    var calloutTextColor: CGColor {
+        self == .yellow ? AnnotationColor.black.cgColor : cgColor
+    }
+
+    /// 文字の縁取り色。明るい黄色だけは暗い縁取りにする
+    var textOutlineColor: CGColor {
+        self == .yellow
+            ? CGColor(srgbRed: 0.1, green: 0.1, blue: 0.1, alpha: 1)
+            : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+    }
+
+    /// 色切り替えの数字キー（1〜5）
+    var shortcutKey: String {
+        String(rawValue + 1)
+    }
+
+    static func color(forShortcutKey key: String) -> AnnotationColor? {
+        guard let number = Int(key) else {
+            return nil
+        }
+        return AnnotationColor(rawValue: number - 1)
+    }
+}
+
+enum AnnotationStrokeWidth: Int, CaseIterable, Identifiable {
+    case thin
+    case medium
+    case thick
+
+    var id: Self {
+        self
+    }
+
+    var scale: CGFloat {
+        switch self {
+        case .thin: 0.6
+        case .medium: 1
+        case .thick: 1.7
+        }
+    }
+
+    var titleKey: String {
+        switch self {
+        case .thin: "Thin"
+        case .medium: "Medium"
+        case .thick: "Thick"
+        }
+    }
+}
+
+/// 画像のピクセル座標（左上原点）で表す注釈
+struct Annotation: Identifiable, Equatable {
+    let id: UUID
+    var kind: AnnotationKind
+    /// 四角・矢印の始点、テキストの左上、吹き出しが指す先
+    var start: CGPoint
+    /// 四角の対角、矢印の先端、吹き出し本体の中心
+    var end: CGPoint
+    var color: AnnotationColor
+    var strokeWidth: AnnotationStrokeWidth
+    var text: String
+
+    init(
+        id: UUID = UUID(),
+        kind: AnnotationKind,
+        start: CGPoint,
+        end: CGPoint,
+        color: AnnotationColor,
+        strokeWidth: AnnotationStrokeWidth,
+        text: String = ""
+    ) {
+        self.id = id
+        self.kind = kind
+        self.start = start
+        self.end = end
+        self.color = color
+        self.strokeWidth = strokeWidth
+        self.text = text
+    }
+
+    func translated(by delta: CGVector) -> Annotation {
+        var copy = self
+        copy.start = CGPoint(x: start.x + delta.dx, y: start.y + delta.dy)
+        copy.end = CGPoint(x: end.x + delta.dx, y: end.y + delta.dy)
+        return copy
+    }
+}
+
+/// 画像サイズに応じた線幅や文字サイズ。Retina のスクショでも線が細くなりすぎないようにする
+struct AnnotationMetrics: Equatable {
+    let imageSize: CGSize
+
+    private var baseUnit: CGFloat {
+        max(2, min(imageSize.width, imageSize.height) / 220)
+    }
+
+    func lineWidth(for strokeWidth: AnnotationStrokeWidth) -> CGFloat {
+        baseUnit * strokeWidth.scale
+    }
+
+    func fontSize(for strokeWidth: AnnotationStrokeWidth) -> CGFloat {
+        max(14, baseUnit * 6.5) * (0.75 + strokeWidth.scale * 0.25)
+    }
+}
+
+enum AnnotationGeometry {
+    static func distance(from point: CGPoint, toSegmentFrom a: CGPoint, to b: CGPoint) -> CGFloat {
+        let dx = b.x - a.x
+        let dy = b.y - a.y
+        let lengthSquared = dx * dx + dy * dy
+        guard lengthSquared > 0 else {
+            return hypot(point.x - a.x, point.y - a.y)
+        }
+
+        let t = max(0, min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared))
+        let projection = CGPoint(x: a.x + t * dx, y: a.y + t * dy)
+        return hypot(point.x - projection.x, point.y - projection.y)
+    }
+
+    static func rect(from start: CGPoint, to end: CGPoint) -> CGRect {
+        CGRect(
+            x: min(start.x, end.x),
+            y: min(start.y, end.y),
+            width: abs(end.x - start.x),
+            height: abs(end.y - start.y)
+        )
+    }
+
+    /// 表示領域に画像をアスペクト比を保って収めたときの矩形
+    static func fittedRect(imageSize: CGSize, in bounds: CGRect, padding: CGFloat) -> CGRect {
+        let available = bounds.insetBy(dx: padding, dy: padding)
+        guard imageSize.width > 0, imageSize.height > 0,
+              available.width > 0, available.height > 0 else {
+            return .zero
+        }
+
+        let scale = min(available.width / imageSize.width, available.height / imageSize.height, 1)
+        let size = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+        return CGRect(
+            x: available.midX - size.width / 2,
+            y: available.midY - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
+    }
+
+    /// 最前面から順に当たり判定し、最初に当たった注釈を返す
+    static func hitTest(
+        _ point: CGPoint,
+        annotations: [Annotation],
+        metrics: AnnotationMetrics,
+        tolerance: CGFloat
+    ) -> Annotation? {
+        annotations.reversed().first { annotation in
+            contains(point, annotation: annotation, metrics: metrics, tolerance: tolerance)
+        }
+    }
+
+    static func contains(
+        _ point: CGPoint,
+        annotation: Annotation,
+        metrics: AnnotationMetrics,
+        tolerance: CGFloat
+    ) -> Bool {
+        let lineWidth = metrics.lineWidth(for: annotation.strokeWidth)
+        let reach = tolerance + lineWidth / 2
+
+        switch annotation.kind {
+        case .rectangle:
+            // 枠線付近だけを対象にし、内側では新しい図形を描けるようにする
+            let rect = rect(from: annotation.start, to: annotation.end)
+            let outer = rect.insetBy(dx: -reach, dy: -reach)
+            let inner = rect.insetBy(dx: reach, dy: reach)
+            return outer.contains(point) && !(inner.width > 0 && inner.height > 0 && inner.contains(point))
+        case .arrow:
+            return distance(from: point, toSegmentFrom: annotation.start, to: annotation.end) <= reach
+        case .text:
+            return AnnotationLayout.textFrame(for: annotation, metrics: metrics)
+                .insetBy(dx: -tolerance, dy: -tolerance)
+                .contains(point)
+        case .callout:
+            let layout = AnnotationLayout.callout(for: annotation, metrics: metrics)
+            if layout.body.insetBy(dx: -tolerance, dy: -tolerance).contains(point) {
+                return true
+            }
+            guard let tailTip = layout.tailTip else {
+                return false
+            }
+            return distance(from: point, toSegmentFrom: tailTip, to: layout.body.center) <= reach
+        }
+    }
+}
+
+extension CGRect {
+    var center: CGPoint {
+        CGPoint(x: midX, y: midY)
+    }
+}

@@ -7,6 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9A00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift */; };
+		9A0000092C39000100A00001 /* AnnotationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000092C39000100A00001 /* AnnotationTests.swift */; };
+		9A0000082C39000100A00001 /* ImageEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000082C39000100A00001 /* ImageEditorView.swift */; };
+		9A0000072C39000100A00001 /* AnnotationCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000072C39000100A00001 /* AnnotationCanvasView.swift */; };
+		9A0000062C39000100A00001 /* ImageEditorWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000062C39000100A00001 /* ImageEditorWindowController.swift */; };
+		9A0000052C39000100A00001 /* AnnotatedImageExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000052C39000100A00001 /* AnnotatedImageExporter.swift */; };
+		9A0000042C39000100A00001 /* AnnotationRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000042C39000100A00001 /* AnnotationRenderer.swift */; };
+		9A0000032C39000100A00001 /* AnnotationDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000032C39000100A00001 /* AnnotationDocument.swift */; };
+		9A0000022C39000100A00001 /* Annotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000022C39000100A00001 /* Annotation.swift */; };
+		9A0000012C39000100A00001 /* PoCBranding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000012C39000100A00001 /* PoCBranding.swift */; };
 		95B5746B2C39000100A00001 /* FloatPeekApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B574602C39000100A00001 /* FloatPeekApp.swift */; };
 		95B5746C2C39000100A00001 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B574612C39000100A00001 /* ContentView.swift */; };
 		95B5746D2C39000100A00001 /* FileItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B574622C39000100A00001 /* FileItem.swift */; };
@@ -67,6 +77,16 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		9B00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotatedImageExporterTests.swift; sourceTree = "<group>"; };
+		9B0000092C39000100A00001 /* AnnotationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationTests.swift; sourceTree = "<group>"; };
+		9B0000082C39000100A00001 /* ImageEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageEditorView.swift; sourceTree = "<group>"; };
+		9B0000072C39000100A00001 /* AnnotationCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationCanvasView.swift; sourceTree = "<group>"; };
+		9B0000062C39000100A00001 /* ImageEditorWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageEditorWindowController.swift; sourceTree = "<group>"; };
+		9B0000052C39000100A00001 /* AnnotatedImageExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotatedImageExporter.swift; sourceTree = "<group>"; };
+		9B0000042C39000100A00001 /* AnnotationRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationRenderer.swift; sourceTree = "<group>"; };
+		9B0000032C39000100A00001 /* AnnotationDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationDocument.swift; sourceTree = "<group>"; };
+		9B0000022C39000100A00001 /* Annotation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Annotation.swift; sourceTree = "<group>"; };
+		9B0000012C39000100A00001 /* PoCBranding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoCBranding.swift; sourceTree = "<group>"; };
 		95B574582C39000100A00001 /* FloatPeek.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FloatPeek.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		95B5745F2C39000100A00001 /* FloatPeekTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FloatPeekTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		95B574602C39000100A00001 /* FloatPeekApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatPeekApp.swift; sourceTree = "<group>"; };
@@ -185,6 +205,9 @@
 				C10000022C39000100A00001 /* AppEnvironment.swift */,
 				B10000022C39000100A00001 /* Localization.swift */,
 				B20000022C39000100A00001 /* FolderTab.swift */,
+				9B0000012C39000100A00001 /* PoCBranding.swift */,
+				9B0000022C39000100A00001 /* Annotation.swift */,
+				9B0000032C39000100A00001 /* AnnotationDocument.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -204,6 +227,9 @@
 				95B574952C39000100A00001 /* HotKeyManager.swift */,
 				F20000022C39000100A00001 /* UpdateManager.swift */,
 				F30000022C39000100A00001 /* AutoHideController.swift */,
+				9B0000042C39000100A00001 /* AnnotationRenderer.swift */,
+				9B0000052C39000100A00001 /* AnnotatedImageExporter.swift */,
+				9B0000062C39000100A00001 /* ImageEditorWindowController.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -229,6 +255,8 @@
 				95B574992C39000100A00001 /* SettingsView.swift */,
 				95B5749A2C39000100A00001 /* ShortcutRecorderView.swift */,
 				95B5749C2C39000100A00001 /* FileDragInteractionView.swift */,
+				9B0000072C39000100A00001 /* AnnotationCanvasView.swift */,
+				9B0000082C39000100A00001 /* ImageEditorView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -247,6 +275,8 @@
 				F10000042C39000100A00001 /* AppCoordinatorTests.swift */,
 				F20000042C39000100A00001 /* UpdateManagerTests.swift */,
 				F30000042C39000100A00001 /* AutoHideControllerTests.swift */,
+				9B0000092C39000100A00001 /* AnnotationTests.swift */,
+				9B00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift */,
 			);
 			path = FloatPeekTests;
 			sourceTree = "<group>";
@@ -391,6 +421,14 @@
 				95B5749B2C39000100A00001 /* FileDragInteractionView.swift in Sources */,
 				F20000012C39000100A00001 /* UpdateManager.swift in Sources */,
 				F30000012C39000100A00001 /* AutoHideController.swift in Sources */,
+				9A0000012C39000100A00001 /* PoCBranding.swift in Sources */,
+				9A0000022C39000100A00001 /* Annotation.swift in Sources */,
+				9A0000032C39000100A00001 /* AnnotationDocument.swift in Sources */,
+				9A0000042C39000100A00001 /* AnnotationRenderer.swift in Sources */,
+				9A0000052C39000100A00001 /* AnnotatedImageExporter.swift in Sources */,
+				9A0000062C39000100A00001 /* ImageEditorWindowController.swift in Sources */,
+				9A0000072C39000100A00001 /* AnnotationCanvasView.swift in Sources */,
+				9A0000082C39000100A00001 /* ImageEditorView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -409,6 +447,8 @@
 				F10000032C39000100A00001 /* AppCoordinatorTests.swift in Sources */,
 				F20000032C39000100A00001 /* UpdateManagerTests.swift in Sources */,
 				F30000032C39000100A00001 /* AutoHideControllerTests.swift in Sources */,
+				9A0000092C39000100A00001 /* AnnotationTests.swift in Sources */,
+				9A00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -567,7 +607,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 2.0.3;
-				PRODUCT_BUNDLE_IDENTIFIER = com.floatpeek.FloatPeek;
+				PRODUCT_BUNDLE_IDENTIFIER = com.floatpeek.FloatPeek.EditorPoC;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;
@@ -593,7 +633,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 2.0.3;
-				PRODUCT_BUNDLE_IDENTIFIER = com.floatpeek.FloatPeek;
+				PRODUCT_BUNDLE_IDENTIFIER = com.floatpeek.FloatPeek.EditorPoC;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;

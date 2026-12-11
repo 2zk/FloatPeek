@@ -92,3 +92,27 @@
 "Remove Tab" = "Remove Folder";
 "Tab %d" = "Folder %d";
 "Drag to reorder" = "Drag to reorder";
+
+/* 画像注釈エディタ（PoC） */
+"Edit Image" = "Edit Image";
+"Edit — %@" = "Edit — %@";
+"Select" = "Select";
+"Rectangle" = "Rectangle";
+"Arrow" = "Arrow";
+"Text" = "Text";
+"Callout" = "Callout";
+"Color" = "Color";
+"Line Width" = "Line Width";
+"Thin" = "Thin";
+"Medium" = "Medium";
+"Thick" = "Thick";
+"Undo" = "Undo";
+"Redo" = "Redo";
+"Copy Image" = "Copy Image";
+"Save Copy" = "Save Copy";
+"Copied to clipboard" = "Copied to clipboard";
+"Saved as %@" = "Saved as %@";
+"Could not copy the image." = "Could not copy the image.";
+"Could not save the image." = "Could not save the image.";
+"Could not open the image." = "Could not open the image.";
+"Drag to draw. Drag an annotation to move it. Delete removes it." = "Drag to draw. Drag an annotation to move it. Delete removes it.";

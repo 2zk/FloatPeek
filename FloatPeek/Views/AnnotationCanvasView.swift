@@ -1,0 +1,530 @@
+@preconcurrency import AppKit
+import Carbon
+import Combine
+import SwiftUI
+
+struct AnnotationCanvasView: NSViewRepresentable {
+    @ObservedObject var document: AnnotationDocument
+    let onCopy: () -> Void
+    let onSave: () -> Void
+    let onClose: () -> Void
+
+    func makeNSView(context: Context) -> AnnotationCanvasNSView {
+        let view = AnnotationCanvasNSView(document: document)
+        update(view)
+        return view
+    }
+
+    func updateNSView(_ nsView: AnnotationCanvasNSView, context: Context) {
+        update(nsView)
+    }
+
+    private func update(_ view: AnnotationCanvasNSView) {
+        if view.document !== document {
+            view.document = document
+        }
+        view.onCopy = onCopy
+        view.onSave = onSave
+        view.onClose = onClose
+        view.needsDisplay = true
+    }
+}
+
+final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
+    var document: AnnotationDocument {
+        didSet {
+            cancelTextEditing()
+            interaction = .none
+            observeDocument()
+            needsDisplay = true
+        }
+    }
+
+    var onCopy: () -> Void = {}
+    var onSave: () -> Void = {}
+    var onClose: () -> Void = {}
+
+    /// 画像の周囲に残す余白
+    static let imagePadding: CGFloat = 16
+    /// クリックとドラッグを区別する移動量（画面上のポイント）
+    static let dragThreshold: CGFloat = 3
+    /// 注釈をつかむときの当たり判定の余裕（画面上のポイント）
+    static let hitTolerance: CGFloat = 6
+
+    private enum Interaction {
+        case none
+        case moving(Annotation.ID, lastPoint: CGPoint)
+        case pendingCreation(start: CGPoint, viewStart: CGPoint)
+        case creating(Annotation.ID)
+    }
+
+    private static let toolKeyCodes: [Int: AnnotationTool] = [
+        kVK_ANSI_V: .select,
+        kVK_ANSI_R: .rectangle,
+        kVK_ANSI_A: .arrow,
+        kVK_ANSI_T: .text,
+        kVK_ANSI_B: .callout
+    ]
+
+    private static let colorKeyCodes: [Int: AnnotationColor] = [
+        kVK_ANSI_1: .red,
+        kVK_ANSI_2: .yellow,
+        kVK_ANSI_3: .blue,
+        kVK_ANSI_4: .green,
+        kVK_ANSI_5: .black
+    ]
+
+    private var interaction: Interaction = .none
+    private var textField: NSTextField?
+    private var documentObservation: AnyCancellable?
+
+    init(document: AnnotationDocument) {
+        self.document = document
+        super.init(frame: .zero)
+        observeDocument()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var isFlipped: Bool {
+        true
+    }
+
+    override var acceptsFirstResponder: Bool {
+        true
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else {
+                return
+            }
+            window.makeFirstResponder(self)
+        }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        layoutTextField()
+        window?.invalidateCursorRects(for: self)
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(imageRect, cursor: document.tool == .select ? .arrow : .crosshair)
+    }
+
+    // MARK: - 座標変換
+
+    private var imageSize: CGSize {
+        document.metrics.imageSize
+    }
+
+    private var imageRect: CGRect {
+        AnnotationGeometry.fittedRect(imageSize: imageSize, in: bounds, padding: Self.imagePadding)
+    }
+
+    private var viewScale: CGFloat {
+        let rect = imageRect
+        guard imageSize.width > 0, rect.width > 0 else {
+            return 1
+        }
+        return rect.width / imageSize.width
+    }
+
+    private func imagePoint(fromView point: CGPoint, clamped: Bool = false) -> CGPoint {
+        let rect = imageRect
+        let scale = viewScale
+        var result = CGPoint(x: (point.x - rect.minX) / scale, y: (point.y - rect.minY) / scale)
+        if clamped {
+            result.x = min(max(result.x, 0), imageSize.width)
+            result.y = min(max(result.y, 0), imageSize.height)
+        }
+        return result
+    }
+
+    private func viewRect(fromImage rect: CGRect) -> CGRect {
+        let origin = imageRect.origin
+        let scale = viewScale
+        return CGRect(
+            x: origin.x + rect.minX * scale,
+            y: origin.y + rect.minY * scale,
+            width: rect.width * scale,
+            height: rect.height * scale
+        )
+    }
+
+    // MARK: - 描画
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+
+        let rect = imageRect
+        guard rect.width > 0, rect.height > 0 else {
+            return
+        }
+
+        context.saveGState()
+        context.setShadow(
+            offset: CGSize(width: 0, height: 2),
+            blur: 10,
+            color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.3)
+        )
+        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(rect)
+        context.restoreGState()
+
+        context.saveGState()
+        context.translateBy(x: rect.minX, y: rect.minY)
+        context.scaleBy(x: viewScale, y: viewScale)
+        // 書き出し結果と同じく、画像の外にはみ出した部分は表示しない
+        context.clip(to: CGRect(origin: .zero, size: imageSize))
+        AnnotationRenderer.draw(
+            image: document.image,
+            annotations: document.annotations,
+            metrics: document.metrics,
+            hidingTextOf: document.editingTextID,
+            in: context
+        )
+        if let selected = document.selectedAnnotation {
+            AnnotationRenderer.drawSelection(
+                of: selected,
+                metrics: document.metrics,
+                viewScale: viewScale,
+                in: context
+            )
+        }
+        context.restoreGState()
+    }
+
+    // MARK: - マウス操作
+
+    override func mouseDown(with event: NSEvent) {
+        commitTextEditing()
+        window?.makeFirstResponder(self)
+
+        let viewPoint = convert(event.locationInWindow, from: nil)
+        let point = imagePoint(fromView: viewPoint)
+        let hit = AnnotationGeometry.hitTest(
+            point,
+            annotations: document.annotations,
+            metrics: document.metrics,
+            tolerance: Self.hitTolerance / viewScale
+        )
+
+        if event.clickCount == 2, let hit, hit.kind.hasText {
+            document.selectedID = hit.id
+            beginTextEditing(hit.id, isNew: false)
+            return
+        }
+
+        // どのツールでも、既存の注釈をつかんだ場合は移動する
+        if let hit {
+            document.selectedID = hit.id
+            document.beginChange()
+            interaction = .moving(hit.id, lastPoint: point)
+            return
+        }
+
+        document.selectedID = nil
+        let clampedPoint = imagePoint(fromView: viewPoint, clamped: true)
+
+        switch document.tool {
+        case .select:
+            interaction = .none
+        case .text:
+            let annotation = makeAnnotation(kind: .text, start: clampedPoint, end: clampedPoint)
+            document.appendDraft(annotation)
+            beginTextEditing(annotation.id, isNew: true)
+            interaction = .none
+        case .rectangle, .arrow, .callout:
+            interaction = .pendingCreation(start: clampedPoint, viewStart: viewPoint)
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let viewPoint = convert(event.locationInWindow, from: nil)
+
+        switch interaction {
+        case .none:
+            return
+        case let .moving(id, lastPoint):
+            let point = imagePoint(fromView: viewPoint)
+            let delta = CGVector(dx: point.x - lastPoint.x, dy: point.y - lastPoint.y)
+            document.update(id) { $0 = $0.translated(by: delta) }
+            interaction = .moving(id, lastPoint: point)
+        case let .pendingCreation(start, viewStart):
+            guard hypot(viewPoint.x - viewStart.x, viewPoint.y - viewStart.y) >= Self.dragThreshold,
+                  let kind = document.tool.annotationKind else {
+                return
+            }
+            let point = imagePoint(fromView: viewPoint, clamped: true)
+            let annotation = makeAnnotation(kind: kind, start: start, end: point)
+            document.appendDraft(annotation)
+            interaction = .creating(annotation.id)
+        case let .creating(id):
+            let point = imagePoint(fromView: viewPoint, clamped: true)
+            document.update(id) { $0.end = point }
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let currentInteraction = interaction
+        interaction = .none
+
+        switch currentInteraction {
+        case .none:
+            return
+        case .moving:
+            document.endChange()
+        case let .pendingCreation(start, _):
+            // 吹き出しはクリックだけでも、しっぽなしで置けるようにする
+            guard document.tool == .callout else {
+                return
+            }
+            let annotation = makeAnnotation(kind: .callout, start: start, end: start)
+            document.appendDraft(annotation)
+            beginTextEditing(annotation.id, isNew: true)
+        case let .creating(id):
+            if document.annotation(withID: id)?.kind == .callout {
+                beginTextEditing(id, isNew: true)
+            } else {
+                document.endChange()
+            }
+        }
+    }
+
+    private func makeAnnotation(kind: AnnotationKind, start: CGPoint, end: CGPoint) -> Annotation {
+        Annotation(
+            kind: kind,
+            start: start,
+            end: end,
+            color: document.color,
+            strokeWidth: document.strokeWidth
+        )
+    }
+
+    // MARK: - キー操作
+
+    override func keyDown(with event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard modifiers.isEmpty else {
+            super.keyDown(with: event)
+            return
+        }
+
+        let keyCode = Int(event.keyCode)
+        switch keyCode {
+        case kVK_Delete, kVK_ForwardDelete:
+            document.removeSelected()
+        case kVK_Escape:
+            if document.selectedID != nil {
+                document.selectedID = nil
+            } else {
+                onClose()
+            }
+        case kVK_Return, kVK_ANSI_KeypadEnter:
+            if let selected = document.selectedAnnotation, selected.kind.hasText {
+                beginTextEditing(selected.id, isNew: false)
+            }
+        default:
+            if let tool = Self.toolKeyCodes[keyCode] {
+                document.tool = tool
+            } else if let color = Self.colorKeyCodes[keyCode] {
+                document.setColor(color)
+            } else {
+                super.keyDown(with: event)
+            }
+        }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.window === window, window?.isKeyWindow == true else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let keyCode = Int(event.keyCode)
+
+        if keyCode == kVK_ANSI_S, modifiers == .command {
+            commitTextEditing()
+            onSave()
+            return true
+        }
+
+        // 文字入力中のコピーや取り消しは入力欄に任せる
+        guard textField == nil else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        switch (keyCode, modifiers) {
+        case (kVK_ANSI_Z, .command):
+            document.undo()
+            return true
+        case (kVK_ANSI_Z, [.command, .shift]):
+            document.redo()
+            return true
+        case (kVK_ANSI_C, .command):
+            onCopy()
+            return true
+        default:
+            return super.performKeyEquivalent(with: event)
+        }
+    }
+
+    // MARK: - 文字入力
+
+    private func beginTextEditing(_ id: Annotation.ID, isNew: Bool) {
+        guard let annotation = document.annotation(withID: id) else {
+            return
+        }
+
+        if !isNew {
+            document.beginChange()
+        }
+        document.editingTextID = id
+
+        let field = NSTextField(string: annotation.text)
+        field.isBordered = false
+        field.isBezeled = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.cell?.wraps = false
+        field.cell?.isScrollable = true
+        field.delegate = self
+        addSubview(field)
+        textField = field
+        layoutTextField()
+
+        window?.makeFirstResponder(field)
+        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        needsDisplay = true
+    }
+
+    private func layoutTextField() {
+        guard let field = textField,
+              let id = document.editingTextID,
+              let annotation = document.annotation(withID: id) else {
+            return
+        }
+
+        let baseFont = AnnotationLayout.font(for: annotation, metrics: document.metrics)
+        let font = NSFont.systemFont(ofSize: max(baseFont.pointSize * viewScale, 9), weight: .bold)
+        field.font = font
+
+        let textFrame: CGRect
+        switch annotation.kind {
+        case .callout:
+            textFrame = AnnotationLayout.callout(for: annotation, metrics: document.metrics).textFrame
+            field.textColor = NSColor(cgColor: annotation.color.calloutTextColor)
+            field.drawsBackground = false
+        default:
+            textFrame = AnnotationLayout.textFrame(for: annotation, metrics: document.metrics)
+            field.textColor = NSColor(cgColor: annotation.color.cgColor)
+            // 縁取りなしでも読めるよう、入力中だけ薄い背景を敷く
+            field.drawsBackground = true
+            field.backgroundColor = NSColor.white.withAlphaComponent(0.75)
+        }
+
+        var frame = viewRect(fromImage: textFrame)
+        // NSTextField 内部の余白ぶん左へずらし、入力中も確定後とほぼ同じ位置に見せる
+        frame.origin.x -= 2
+        frame.size.width = max(frame.width + font.pointSize * 2, font.pointSize * 4)
+        frame.size.height = max(frame.height, ceil(font.ascender - font.descender + font.leading) + 2)
+        field.frame = frame
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        guard let field = textField, let id = document.editingTextID else {
+            return
+        }
+
+        document.update(id) { $0.text = field.stringValue }
+        layoutTextField()
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertNewline(_:))
+            || commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            commitTextEditing()
+            window?.makeFirstResponder(self)
+            return true
+        }
+        return false
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        commitTextEditing()
+    }
+
+    /// 入力を確定する。空のまま確定した注釈は取り除く
+    func commitTextEditing() {
+        guard let field = textField else {
+            return
+        }
+
+        let id = document.editingTextID
+        let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        removeTextField(field)
+
+        if let id {
+            if text.isEmpty {
+                document.discardWithinChange(id)
+            } else {
+                document.update(id) { $0.text = text }
+            }
+        }
+        document.editingTextID = nil
+        document.endChange()
+        needsDisplay = true
+    }
+
+    /// 取り消し操作や画像の切り替えで、入力内容を反映せずに入力欄を閉じる
+    private func cancelTextEditing() {
+        guard let field = textField else {
+            return
+        }
+        removeTextField(field)
+    }
+
+    private func removeTextField(_ field: NSTextField) {
+        // 先に参照と delegate を外し、フォーカス移動による再入を防ぐ
+        textField = nil
+        field.delegate = nil
+        if let window, window.firstResponder === field.currentEditor() {
+            window.makeFirstResponder(self)
+        }
+        field.removeFromSuperview()
+    }
+
+    // MARK: - 状態の監視
+
+    private func observeDocument() {
+        documentObservation = document.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.documentDidChange()
+                }
+            }
+    }
+
+    private func documentDidChange() {
+        if textField != nil, document.editingTextID == nil {
+            cancelTextEditing()
+        } else {
+            layoutTextField()
+        }
+        window?.invalidateCursorRects(for: self)
+        needsDisplay = true
+    }
+}

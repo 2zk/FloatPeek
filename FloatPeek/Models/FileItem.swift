@@ -27,6 +27,15 @@ struct FileItem: Identifiable, Hashable {
         url.pathExtension
     }
 
+    /// 注釈エディタで開けるラスター画像か。PDF と SVG は対象外
+    var isEditableImage: Bool {
+        Self.editableImageFileExtensions.contains(fileExtension.lowercased())
+    }
+
+    static let editableImageFileExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "heic", "gif", "tif", "tiff", "bmp", "webp"
+    ]
+
     /// 拡張子を維持したまま、拡張子を除いた部分だけを差し替えたファイル名を返す
     func fileName(withBaseName baseName: String) -> String {
         fileExtension.isEmpty ? baseName : "\(baseName).\(fileExtension)"
