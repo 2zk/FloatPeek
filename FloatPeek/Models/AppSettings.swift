@@ -44,6 +44,14 @@ struct AppSettings {
     static let quickLookBackgroundColorComponentsKey = "quickLookBackgroundColorComponents"
     static let autoHideEnabledKey = "autoHideEnabled"
     static let autoHideDelaySecondsKey = "autoHideDelaySeconds"
+    static let screenshotShortcutKeyCodeKey = "screenshotShortcutKeyCode"
+    static let screenshotShortcutModifiersKey = "screenshotShortcutModifiers"
+    static let screenshotFolderPathKey = "screenshotFolderPath"
+    static let copyScreenshotToClipboardKey = "copyScreenshotToClipboard"
+    static let screenshotFileFormatKey = "screenshotFileFormat"
+    static let screenshotFileNameTemplateKey = "screenshotFileNameTemplate"
+    /// 画面収録の許可をシステムに一度求めたか。2回目以降はシステムがダイアログを出さないため、自前で案内する
+    static let screenCapturePermissionRequestedKey = "screenCapturePermissionRequested"
     static let defaultAutoHideDelaySeconds = 10
     static let autoHideDelayRange = 1...600
     private static let legacyQuickLookBorderColorComponentsKey =
@@ -94,6 +102,98 @@ struct AppSettings {
         keyCode: UInt32(PoCBranding.isEnabled ? PoCBranding.defaultShortcutKeyCode : kVK_ANSI_1),
         carbonModifiers: UInt32(cmdKey | shiftKey)
     )
+
+    /// スクリーンショットのショートカット。既定は未設定
+    static func loadScreenshotShortcut(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> KeyboardShortcut? {
+        KeyboardShortcut.loadOptional(
+            keyCodeKey: screenshotShortcutKeyCodeKey,
+            modifiersKey: screenshotShortcutModifiersKey,
+            from: userDefaults
+        )
+    }
+
+    static func saveScreenshotShortcut(
+        _ shortcut: KeyboardShortcut?,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        if let shortcut {
+            shortcut.save(
+                keyCodeKey: screenshotShortcutKeyCodeKey,
+                modifiersKey: screenshotShortcutModifiersKey,
+                to: userDefaults
+            )
+        } else {
+            KeyboardShortcut.clear(
+                keyCodeKey: screenshotShortcutKeyCodeKey,
+                modifiersKey: screenshotShortcutModifiersKey,
+                in: userDefaults
+            )
+        }
+    }
+
+    /// スクリーンショットの保存先。空なら未設定（最初のフォルダタブ、なければデスクトップ）
+    static func loadScreenshotFolderPath(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> String {
+        userDefaults.string(forKey: screenshotFolderPathKey) ?? ""
+    }
+
+    static func saveScreenshotFolderPath(
+        _ path: String,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        userDefaults.set(trimmedPath.isEmpty ? nil : trimmedPath, forKey: screenshotFolderPathKey)
+    }
+
+    static func loadCopyScreenshotToClipboard(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> Bool {
+        userDefaults.object(forKey: copyScreenshotToClipboardKey) as? Bool ?? false
+    }
+
+    static func saveCopyScreenshotToClipboard(
+        _ isEnabled: Bool,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(isEnabled, forKey: copyScreenshotToClipboardKey)
+    }
+
+    /// 保存されていない値や知らない値は PNG として読む
+    static func loadScreenshotFileFormat(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> ScreenshotFileFormat {
+        userDefaults.string(forKey: screenshotFileFormatKey)
+            .flatMap(ScreenshotFileFormat.init(rawValue:)) ?? .defaultFormat
+    }
+
+    static func saveScreenshotFileFormat(
+        _ format: ScreenshotFileFormat,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(format.rawValue, forKey: screenshotFileFormatKey)
+    }
+
+    /// ファイル名の書式。保存されていないか空白だけなら既定の書式
+    static func loadScreenshotFileNameTemplate(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> String {
+        let template = userDefaults.string(forKey: screenshotFileNameTemplateKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return template.isEmpty ? ScreenshotGeometry.defaultFileNameTemplate : template
+    }
+
+    /// 前後の空白を除いて保存する。空か既定と同じならキーを消す
+    static func saveScreenshotFileNameTemplate(
+        _ template: String,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        let trimmedTemplate = template.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isDefault = trimmedTemplate.isEmpty || trimmedTemplate == ScreenshotGeometry.defaultFileNameTemplate
+        userDefaults.set(isDefault ? nil : trimmedTemplate, forKey: screenshotFileNameTemplateKey)
+    }
 
     static func loadScaleImagesWithWindow(
         from userDefaults: PreferencesStoring = AppEnvironment.preferences

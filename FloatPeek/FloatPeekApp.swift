@@ -91,14 +91,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let shortcut = AppPreferences.shared.shortcut
-        let didRegisterShortcut = HotKeyManager.shared.registerShortcut(shortcut) {
+        let didRegisterShortcut = HotKeyManager.shared.registerShortcut(shortcut, for: .toggleWindow) {
             WindowManager.shared.toggleWindow()
         }
-
-        guard !didRegisterShortcut else {
-            return
+        if !didRegisterShortcut {
+            showShortcutUnavailableAlert(for: shortcut)
         }
 
+        // スクリーンショットのショートカットは、設定画面で登録したときだけ使う
+        if let screenshotShortcut = AppPreferences.shared.screenshotShortcut {
+            let didRegisterScreenshot = HotKeyManager.shared.registerShortcut(
+                screenshotShortcut,
+                for: .captureScreenshot
+            ) {
+                ScreenshotCoordinator.shared.beginCapture()
+            }
+            if !didRegisterScreenshot {
+                showShortcutUnavailableAlert(for: screenshotShortcut)
+            }
+        }
+    }
+
+    private func showShortcutUnavailableAlert(for shortcut: KeyboardShortcut) {
         DispatchQueue.main.async {
             let alert = NSAlert()
             alert.alertStyle = .warning

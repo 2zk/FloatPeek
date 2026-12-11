@@ -8,11 +8,17 @@
 
 /* Begin PBXBuildFile section */
 		9A00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift */; };
+		9A0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift */; };
+		9A00000F2C39000100A00001 /* ScreenshotGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000F2C39000100A00001 /* ScreenshotGeometryTests.swift */; };
 		9A0000092C39000100A00001 /* AnnotationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000092C39000100A00001 /* AnnotationTests.swift */; };
 		9A0000082C39000100A00001 /* ImageEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000082C39000100A00001 /* ImageEditorView.swift */; };
 		9A0000072C39000100A00001 /* AnnotationCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000072C39000100A00001 /* AnnotationCanvasView.swift */; };
+		9A00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift */; };
 		9A0000062C39000100A00001 /* ImageEditorWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000062C39000100A00001 /* ImageEditorWindowController.swift */; };
 		9A0000052C39000100A00001 /* AnnotatedImageExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000052C39000100A00001 /* AnnotatedImageExporter.swift */; };
+		9A00000D2C39000100A00001 /* ScreenshotCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000D2C39000100A00001 /* ScreenshotCoordinator.swift */; };
+		9A00000C2C39000100A00001 /* ScreenCapturer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000C2C39000100A00001 /* ScreenCapturer.swift */; };
+		9A00000B2C39000100A00001 /* ScreenshotGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000B2C39000100A00001 /* ScreenshotGeometry.swift */; };
 		9A0000042C39000100A00001 /* AnnotationRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000042C39000100A00001 /* AnnotationRenderer.swift */; };
 		9A0000032C39000100A00001 /* AnnotationDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000032C39000100A00001 /* AnnotationDocument.swift */; };
 		9A0000022C39000100A00001 /* Annotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000022C39000100A00001 /* Annotation.swift */; };
@@ -78,11 +84,17 @@
 
 /* Begin PBXFileReference section */
 		9B00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotatedImageExporterTests.swift; sourceTree = "<group>"; };
+		9B0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCoordinatorTests.swift; sourceTree = "<group>"; };
+		9B00000F2C39000100A00001 /* ScreenshotGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotGeometryTests.swift; sourceTree = "<group>"; };
 		9B0000092C39000100A00001 /* AnnotationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationTests.swift; sourceTree = "<group>"; };
 		9B0000082C39000100A00001 /* ImageEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageEditorView.swift; sourceTree = "<group>"; };
 		9B0000072C39000100A00001 /* AnnotationCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationCanvasView.swift; sourceTree = "<group>"; };
+		9B00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotOverlayWindow.swift; sourceTree = "<group>"; };
 		9B0000062C39000100A00001 /* ImageEditorWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageEditorWindowController.swift; sourceTree = "<group>"; };
 		9B0000052C39000100A00001 /* AnnotatedImageExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotatedImageExporter.swift; sourceTree = "<group>"; };
+		9B00000D2C39000100A00001 /* ScreenshotCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCoordinator.swift; sourceTree = "<group>"; };
+		9B00000C2C39000100A00001 /* ScreenCapturer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCapturer.swift; sourceTree = "<group>"; };
+		9B00000B2C39000100A00001 /* ScreenshotGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotGeometry.swift; sourceTree = "<group>"; };
 		9B0000042C39000100A00001 /* AnnotationRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationRenderer.swift; sourceTree = "<group>"; };
 		9B0000032C39000100A00001 /* AnnotationDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationDocument.swift; sourceTree = "<group>"; };
 		9B0000022C39000100A00001 /* Annotation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Annotation.swift; sourceTree = "<group>"; };
@@ -229,6 +241,9 @@
 				F30000022C39000100A00001 /* AutoHideController.swift */,
 				9B0000042C39000100A00001 /* AnnotationRenderer.swift */,
 				9B0000052C39000100A00001 /* AnnotatedImageExporter.swift */,
+				9B00000D2C39000100A00001 /* ScreenshotCoordinator.swift */,
+				9B00000C2C39000100A00001 /* ScreenCapturer.swift */,
+				9B00000B2C39000100A00001 /* ScreenshotGeometry.swift */,
 				9B0000062C39000100A00001 /* ImageEditorWindowController.swift */,
 			);
 			path = Services;
@@ -256,6 +271,7 @@
 				95B5749A2C39000100A00001 /* ShortcutRecorderView.swift */,
 				95B5749C2C39000100A00001 /* FileDragInteractionView.swift */,
 				9B0000072C39000100A00001 /* AnnotationCanvasView.swift */,
+				9B00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift */,
 				9B0000082C39000100A00001 /* ImageEditorView.swift */,
 			);
 			path = Views;
@@ -277,6 +293,8 @@
 				F30000042C39000100A00001 /* AutoHideControllerTests.swift */,
 				9B0000092C39000100A00001 /* AnnotationTests.swift */,
 				9B00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift */,
+				9B0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift */,
+				9B00000F2C39000100A00001 /* ScreenshotGeometryTests.swift */,
 			);
 			path = FloatPeekTests;
 			sourceTree = "<group>";
@@ -426,8 +444,12 @@
 				9A0000032C39000100A00001 /* AnnotationDocument.swift in Sources */,
 				9A0000042C39000100A00001 /* AnnotationRenderer.swift in Sources */,
 				9A0000052C39000100A00001 /* AnnotatedImageExporter.swift in Sources */,
+				9A00000D2C39000100A00001 /* ScreenshotCoordinator.swift in Sources */,
+				9A00000C2C39000100A00001 /* ScreenCapturer.swift in Sources */,
+				9A00000B2C39000100A00001 /* ScreenshotGeometry.swift in Sources */,
 				9A0000062C39000100A00001 /* ImageEditorWindowController.swift in Sources */,
 				9A0000072C39000100A00001 /* AnnotationCanvasView.swift in Sources */,
+				9A00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift in Sources */,
 				9A0000082C39000100A00001 /* ImageEditorView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -449,6 +471,8 @@
 				F30000032C39000100A00001 /* AutoHideControllerTests.swift in Sources */,
 				9A0000092C39000100A00001 /* AnnotationTests.swift in Sources */,
 				9A00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift in Sources */,
+				9A0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift in Sources */,
+				9A00000F2C39000100A00001 /* ScreenshotGeometryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

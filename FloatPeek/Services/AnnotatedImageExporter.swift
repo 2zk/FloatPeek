@@ -47,18 +47,32 @@ enum AnnotatedImageExporter {
         return context.makeImage()
     }
 
-    static func pngData(from image: CGImage) -> Data? {
+    /// `dpi` を渡すと PNG に解像度を書き込む。Retina の撮影画像は 144 にして、エディタが文字サイズを合わせられるようにする
+    static func pngData(from image: CGImage, dpi: CGFloat? = nil) -> Data? {
+        imageData(from: image, format: .png, dpi: dpi)
+    }
+
+    /// 指定した形式で書き出す。JPEG は画質 0.9。`dpi` は形式にかかわらず書き込む
+    static func imageData(from image: CGImage, format: ScreenshotFileFormat, dpi: CGFloat? = nil) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
             data,
-            UTType.png.identifier as CFString,
+            format.utType.identifier as CFString,
             1,
             nil
         ) else {
             return nil
         }
 
-        CGImageDestinationAddImage(destination, image, nil)
+        var properties: [CFString: Any] = [:]
+        if let dpi, dpi.isFinite, dpi > 0 {
+            properties[kCGImagePropertyDPIWidth] = dpi
+            properties[kCGImagePropertyDPIHeight] = dpi
+        }
+        if let quality = format.compressionQuality {
+            properties[kCGImageDestinationLossyCompressionQuality] = quality
+        }
+        CGImageDestinationAddImage(destination, image, properties.isEmpty ? nil : properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else {
             return nil
         }
@@ -122,6 +136,33 @@ enum AnnotatedImageExporter {
 
         let destinationURL = outputURL(for: sourceURL, fileExists: fileExists)
         // ほかのファイルを上書きしないよう、新規作成のみ許可する
+        try data.write(to: destinationURL, options: [.withoutOverwriting])
+        return destinationURL
+    }
+
+    /// スクリーンショットをフォルダへ新規保存する。既存のファイルは上書きしない
+    static func saveScreenshot(
+        _ image: CGImage,
+        in folderURL: URL,
+        date: Date,
+        dpi: CGFloat?,
+        format: ScreenshotFileFormat = .png,
+        template: String = ScreenshotGeometry.defaultFileNameTemplate,
+        timeZone: TimeZone = .current,
+        fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+    ) throws -> URL {
+        guard let data = imageData(from: image, format: format, dpi: dpi) else {
+            throw AnnotatedImageExportError.encodeFailed
+        }
+
+        let destinationURL = ScreenshotGeometry.outputURL(
+            in: folderURL,
+            template: template,
+            format: format,
+            date: date,
+            timeZone: timeZone,
+            fileExists: fileExists
+        )
         try data.write(to: destinationURL, options: [.withoutOverwriting])
         return destinationURL
     }

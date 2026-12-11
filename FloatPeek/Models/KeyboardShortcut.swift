@@ -81,20 +81,46 @@ struct KeyboardShortcut: Equatable {
     static func load(
         from userDefaults: PreferencesStoring = AppEnvironment.preferences
     ) -> KeyboardShortcut {
-        guard userDefaults.object(forKey: AppSettings.shortcutKeyCodeKey) != nil,
-              userDefaults.object(forKey: AppSettings.shortcutModifiersKey) != nil else {
-            return AppSettings.defaultShortcut
-        }
-
-        return KeyboardShortcut(
-            keyCode: UInt32(userDefaults.integer(forKey: AppSettings.shortcutKeyCodeKey)),
-            carbonModifiers: UInt32(userDefaults.integer(forKey: AppSettings.shortcutModifiersKey))
-        )
+        loadOptional(
+            keyCodeKey: AppSettings.shortcutKeyCodeKey,
+            modifiersKey: AppSettings.shortcutModifiersKey,
+            from: userDefaults
+        ) ?? AppSettings.defaultShortcut
     }
 
     func save(to userDefaults: PreferencesStoring = AppEnvironment.preferences) {
-        userDefaults.set(Int(keyCode), forKey: AppSettings.shortcutKeyCodeKey)
-        userDefaults.set(Int(carbonModifiers), forKey: AppSettings.shortcutModifiersKey)
+        save(
+            keyCodeKey: AppSettings.shortcutKeyCodeKey,
+            modifiersKey: AppSettings.shortcutModifiersKey,
+            to: userDefaults
+        )
+    }
+
+    /// 保存されていなければ nil を返す
+    static func loadOptional(
+        keyCodeKey: String,
+        modifiersKey: String,
+        from userDefaults: PreferencesStoring
+    ) -> KeyboardShortcut? {
+        guard userDefaults.object(forKey: keyCodeKey) != nil,
+              userDefaults.object(forKey: modifiersKey) != nil else {
+            return nil
+        }
+
+        return KeyboardShortcut(
+            keyCode: UInt32(userDefaults.integer(forKey: keyCodeKey)),
+            carbonModifiers: UInt32(userDefaults.integer(forKey: modifiersKey))
+        )
+    }
+
+    func save(keyCodeKey: String, modifiersKey: String, to userDefaults: PreferencesStoring) {
+        userDefaults.set(Int(keyCode), forKey: keyCodeKey)
+        userDefaults.set(Int(carbonModifiers), forKey: modifiersKey)
+    }
+
+    static func clear(keyCodeKey: String, modifiersKey: String, in userDefaults: PreferencesStoring) {
+        userDefaults.set(nil, forKey: keyCodeKey)
+        userDefaults.set(nil, forKey: modifiersKey)
     }
 
     private static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {

@@ -43,6 +43,13 @@ struct SettingsView: View {
     }
 
     private var detailsColumn: some View {
+        ScrollView(.vertical) {
+            detailsContent
+                .padding(.trailing, 8)
+        }
+    }
+
+    private var detailsContent: some View {
         VStack(alignment: .leading, spacing: 10) {
             displaySection
 
@@ -57,6 +64,10 @@ struct SettingsView: View {
             Divider()
 
             shortcutSection
+
+            Divider()
+
+            screenshotSection
 
             Divider()
 
@@ -243,6 +254,107 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.red)
             }
+        }
+    }
+
+    private var screenshotSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(localization.localized("Screenshot"))
+                .font(.headline)
+            Text(localization.localized("Press the shortcut, then drag to capture an area. Esc cancels."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                ShortcutRecorderView(optionalShortcut: $viewModel.screenshotShortcut)
+                    .frame(width: 200, height: 36)
+
+                Button(localization.localized("Clear")) {
+                    viewModel.clearScreenshotShortcut()
+                }
+                .disabled(viewModel.screenshotShortcut == nil)
+            }
+
+            if let screenshotErrorMessage = viewModel.screenshotErrorMessage {
+                Text(screenshotErrorMessage)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            Text(localization.localized("Screenshot Save Folder"))
+                .font(.subheadline)
+
+            HStack(spacing: 8) {
+                screenshotFolderLabel
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button(localization.localized("Choose Folder…")) {
+                    viewModel.chooseScreenshotFolder()
+                }
+            }
+
+            Button(localization.localized("Use Default")) {
+                viewModel.clearScreenshotFolder()
+            }
+            .disabled(viewModel.screenshotFolderPath.isEmpty)
+
+            HStack(spacing: 8) {
+                Text(localization.localized("File Format"))
+                    .font(.subheadline)
+
+                Picker(localization.localized("File Format"), selection: $viewModel.screenshotFileFormat) {
+                    ForEach(ScreenshotFileFormat.allCases) { format in
+                        Text(format.displayName).tag(format)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 140)
+            }
+
+            Text(localization.localized("File Name"))
+                .font(.subheadline)
+
+            HStack(spacing: 8) {
+                TextField("", text: $viewModel.screenshotFileNameTemplate)
+                    .textFieldStyle(.roundedBorder)
+
+                Button(localization.localized("Use Default")) {
+                    viewModel.resetScreenshotFileNameTemplate()
+                }
+                .disabled(viewModel.isDefaultScreenshotFileNameTemplate)
+            }
+
+            Text(localization.localized("Use {date}, {time} and {seq} (number)."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            let preview = viewModel.screenshotFileNamePreview()
+            Text(localization.localizedFormat("Example: %@", preview))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(preview)
+
+            Toggle(
+                localization.localized("Copy to clipboard when saving"),
+                isOn: $viewModel.copyScreenshotToClipboard
+            )
+            .toggleStyle(.checkbox)
+        }
+    }
+
+    @ViewBuilder
+    private var screenshotFolderLabel: some View {
+        if viewModel.screenshotFolderPath.isEmpty {
+            Text(localization.localized("First folder tab (or Desktop)"))
+                .foregroundStyle(.secondary)
+        } else {
+            Text(viewModel.screenshotFolderPath)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(viewModel.screenshotFolderPath)
         }
     }
 

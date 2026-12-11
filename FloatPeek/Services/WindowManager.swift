@@ -86,6 +86,11 @@ final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     func toggleWindow() {
+        // 範囲選択中に本体を前面に出すと、選択画面が Esc を受け取れなくなるため何もしない
+        guard !ScreenshotCoordinator.shared.isCapturing else {
+            return
+        }
+
         let window = resolvedWindow()
 
         if window?.isVisible == true {

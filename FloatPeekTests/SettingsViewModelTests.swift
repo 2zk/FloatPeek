@@ -383,6 +383,123 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertNotNil(context.viewModel.errorMessage)
     }
 
+    // MARK: - スクリーンショット
+
+    private let screenshotShortcut = KeyboardShortcut(
+        keyCode: UInt32(kVK_ANSI_6),
+        carbonModifiers: UInt32(cmdKey | shiftKey)
+    )
+
+    func testScreenshotSettingsDefaultToUnsetAndCopyOff() {
+        let context = makeContext()
+
+        XCTAssertNil(context.viewModel.screenshotShortcut)
+        XCTAssertEqual(context.viewModel.screenshotFolderPath, "")
+        XCTAssertFalse(context.viewModel.copyScreenshotToClipboard)
+        XCTAssertNil(context.appPreferences.screenshotShortcut)
+        XCTAssertFalse(context.appPreferences.copyScreenshotToClipboard)
+    }
+
+    func testScreenshotSettingsAreSavedAndRegistered() {
+        let folderChooser = TestFolderChooser(folderURL: URL(fileURLWithPath: "/tmp/Shots", isDirectory: true))
+        let context = makeContext(folderChooser: folderChooser)
+        context.viewModel.screenshotShortcut = screenshotShortcut
+        context.viewModel.chooseScreenshotFolder()
+        context.viewModel.copyScreenshotToClipboard = true
+
+        XCTAssertNil(context.appPreferences.screenshotShortcut, "保存するまでは反映しない")
+        XCTAssertTrue(context.viewModel.save())
+
+        XCTAssertEqual(context.shortcutRegistrar.registrations[.captureScreenshot], screenshotShortcut)
+        let reloaded = AppPreferences(userDefaults: context.preferences)
+        XCTAssertEqual(reloaded.screenshotShortcut, screenshotShortcut)
+        XCTAssertEqual(reloaded.screenshotFolderPath, "/tmp/Shots")
+        XCTAssertTrue(reloaded.copyScreenshotToClipboard)
+    }
+
+    func testClearingScreenshotSettingsRemovesSavedValues() {
+        let folderChooser = TestFolderChooser(folderURL: URL(fileURLWithPath: "/tmp/Shots", isDirectory: true))
+        let context = makeContext(folderChooser: folderChooser)
+        context.viewModel.screenshotShortcut = screenshotShortcut
+        context.viewModel.chooseScreenshotFolder()
+        XCTAssertTrue(context.viewModel.save())
+
+        context.viewModel.clearScreenshotShortcut()
+        context.viewModel.clearScreenshotFolder()
+        XCTAssertTrue(context.viewModel.save())
+
+        XCTAssertNil(context.shortcutRegistrar.registrations[.captureScreenshot])
+        XCTAssertNil(context.preferences.object(forKey: AppSettings.screenshotShortcutKeyCodeKey))
+        XCTAssertNil(context.preferences.object(forKey: AppSettings.screenshotFolderPathKey))
+        XCTAssertNil(AppPreferences(userDefaults: context.preferences).screenshotShortcut)
+    }
+
+    func testSwappingToggleAndScreenshotShortcutsCanBeSaved() {
+        let context = makeContext()
+        let toggleShortcut = context.viewModel.shortcut
+        context.viewModel.screenshotShortcut = screenshotShortcut
+        XCTAssertTrue(context.viewModel.save())
+
+        context.viewModel.shortcut = screenshotShortcut
+        context.viewModel.screenshotShortcut = toggleShortcut
+
+        XCTAssertTrue(context.viewModel.save())
+        XCTAssertEqual(context.shortcutRegistrar.registrations[.toggleWindow], screenshotShortcut)
+        XCTAssertEqual(context.shortcutRegistrar.registrations[.captureScreenshot], toggleShortcut)
+        XCTAssertEqual(context.appPreferences.shortcut, screenshotShortcut)
+        XCTAssertEqual(context.appPreferences.screenshotShortcut, toggleShortcut)
+    }
+
+    func testToggleRegistrationFailureKeepsSavedScreenshotShortcut() {
+        let context = makeContext()
+        context.viewModel.screenshotShortcut = screenshotShortcut
+        XCTAssertTrue(context.viewModel.save())
+
+        // 撮影側を外した後に表示切り替えの登録が失敗しても、撮影側は元に戻る
+        let failing = TestShortcutRegistrar(failingIDs: [.toggleWindow])
+        let failingContext = makeContext(shortcutRegistrar: failing, preferences: context.preferences)
+        _ = failing.registerShortcut(screenshotShortcut, for: .captureScreenshot) {}
+        failingContext.viewModel.shortcut = KeyboardShortcut(
+            keyCode: UInt32(kVK_ANSI_K),
+            carbonModifiers: UInt32(cmdKey | optionKey)
+        )
+
+        XCTAssertFalse(failingContext.viewModel.save())
+        XCTAssertEqual(failing.registrations[.captureScreenshot], screenshotShortcut)
+    }
+
+    func testScreenshotShortcutSameAsToggleShortcutIsRejected() {
+        let context = makeContext()
+        context.viewModel.screenshotShortcut = context.viewModel.shortcut
+
+        XCTAssertFalse(context.viewModel.save())
+
+        XCTAssertNotNil(context.viewModel.screenshotErrorMessage)
+        XCTAssertNil(context.shortcutRegistrar.registrations[.captureScreenshot])
+        XCTAssertNil(context.appPreferences.screenshotShortcut)
+    }
+
+    func testScreenshotRegistrationFailureRestoresToggleShortcutAndSavesNothing() {
+        let shortcutRegistrar = TestShortcutRegistrar(failingIDs: [.captureScreenshot])
+        let context = makeContext(shortcutRegistrar: shortcutRegistrar)
+        let savedToggleShortcut = context.appPreferences.shortcut
+        context.viewModel.shortcut = KeyboardShortcut(
+            keyCode: UInt32(kVK_ANSI_K),
+            carbonModifiers: UInt32(cmdKey | optionKey)
+        )
+        context.viewModel.screenshotShortcut = screenshotShortcut
+        context.viewModel.copyScreenshotToClipboard = true
+
+        XCTAssertFalse(context.viewModel.save())
+
+        XCTAssertEqual(shortcutRegistrar.registrations[.toggleWindow], savedToggleShortcut)
+        XCTAssertNil(shortcutRegistrar.registrations[.captureScreenshot])
+        XCTAssertEqual(context.appPreferences.shortcut, savedToggleShortcut)
+        XCTAssertNil(context.appPreferences.screenshotShortcut)
+        XCTAssertFalse(context.appPreferences.copyScreenshotToClipboard)
+        XCTAssertNotNil(context.viewModel.screenshotErrorMessage)
+    }
+
     private func assertSavedSettingsAreUnchanged(
         _ context: TestContext,
         file: StaticString = #filePath,
@@ -418,6 +535,66 @@ final class SettingsViewModelTests: XCTestCase {
             file: file,
             line: line
         )
+    }
+
+
+    func testScreenshotFileSettingsDefaultToPNGAndDefaultTemplate() {
+        let context = makeContext()
+
+        XCTAssertEqual(context.viewModel.screenshotFileFormat, .png)
+        XCTAssertEqual(context.viewModel.screenshotFileNameTemplate, ScreenshotGeometry.defaultFileNameTemplate)
+        XCTAssertTrue(context.viewModel.isDefaultScreenshotFileNameTemplate)
+    }
+
+    func testScreenshotFileSettingsAreSavedTrimmed() {
+        let context = makeContext()
+        context.viewModel.screenshotFileFormat = .jpeg
+        context.viewModel.screenshotFileNameTemplate = "  Cap {seq} "
+
+        XCTAssertEqual(context.appPreferences.screenshotFileFormat, .png, "保存するまでは反映しない")
+        XCTAssertTrue(context.viewModel.save())
+
+        let reloaded = AppPreferences(userDefaults: context.preferences)
+        XCTAssertEqual(reloaded.screenshotFileFormat, .jpeg)
+        XCTAssertEqual(reloaded.screenshotFileNameTemplate, "Cap {seq}")
+        XCTAssertEqual(context.viewModel.screenshotFileNameTemplate, "Cap {seq}")
+    }
+
+    func testBlankScreenshotTemplateRestoresDefault() {
+        let preferences = InMemoryPreferences()
+        preferences.set("Old {seq}", forKey: AppSettings.screenshotFileNameTemplateKey)
+        let context = makeContext(preferences: preferences)
+        context.viewModel.screenshotFileNameTemplate = "   "
+
+        XCTAssertTrue(context.viewModel.save())
+
+        XCTAssertNil(preferences.object(forKey: AppSettings.screenshotFileNameTemplateKey))
+        XCTAssertEqual(context.viewModel.screenshotFileNameTemplate, ScreenshotGeometry.defaultFileNameTemplate)
+    }
+
+    func testUnknownScreenshotFormatIsReadAsPNG() {
+        let preferences = InMemoryPreferences()
+        preferences.set("heic", forKey: AppSettings.screenshotFileFormatKey)
+
+        XCTAssertEqual(AppPreferences(userDefaults: preferences).screenshotFileFormat, .png)
+    }
+
+    func testScreenshotFileNamePreviewUsesTemplateAndFormat() throws {
+        let context = makeContext()
+        let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let epoch = Date(timeIntervalSince1970: 0)
+
+        XCTAssertEqual(
+            context.viewModel.screenshotFileNamePreview(date: epoch, timeZone: utc),
+            "Screenshot 1970-01-01 00.00.00.png"
+        )
+
+        context.viewModel.screenshotFileFormat = .jpeg
+        context.viewModel.screenshotFileNameTemplate = "Cap {seq}"
+        XCTAssertEqual(context.viewModel.screenshotFileNamePreview(date: epoch, timeZone: utc), "Cap 001.jpg")
+
+        context.viewModel.resetScreenshotFileNameTemplate()
+        XCTAssertTrue(context.viewModel.isDefaultScreenshotFileNameTemplate)
     }
 
     private func makeContext(
@@ -495,21 +672,32 @@ private final class TestUpdateSettings: UpdateSettingsManaging {
 }
 
 private final class TestShortcutRegistrar: ShortcutRegistering {
-    private let shouldRegister: Bool
-    private(set) var registeredShortcut: KeyboardShortcut?
+    private let failingIDs: Set<HotKeyAction>
+    private(set) var registrations: [HotKeyAction: KeyboardShortcut] = [:]
 
-    init(shouldRegister: Bool = true) {
-        self.shouldRegister = shouldRegister
+    var registeredShortcut: KeyboardShortcut? {
+        registrations[.toggleWindow]
+    }
+
+    init(shouldRegister: Bool = true, failingIDs: Set<HotKeyAction> = []) {
+        self.failingIDs = shouldRegister ? failingIDs : Set(HotKeyAction.allCases)
     }
 
     func registerShortcut(
-        _ shortcut: KeyboardShortcut,
+        _ shortcut: KeyboardShortcut?,
+        for id: HotKeyAction,
         action: @escaping @MainActor () -> Void
     ) -> Bool {
-        guard shouldRegister else {
+        guard let shortcut else {
+            registrations[id] = nil
+            return true
+        }
+        // Carbon と同じく、別の用途に登録済みのショートカットは登録できない
+        guard !failingIDs.contains(id),
+              !registrations.contains(where: { $0.key != id && $0.value == shortcut }) else {
             return false
         }
-        registeredShortcut = shortcut
+        registrations[id] = shortcut
         return true
     }
 }

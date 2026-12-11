@@ -1,25 +1,53 @@
 import AppKit
+import Carbon
 import SwiftUI
 
 struct ShortcutRecorderView: NSViewRepresentable {
-    @Binding var shortcut: KeyboardShortcut
+    @Binding var shortcut: KeyboardShortcut?
+    /// Delete キーで未設定に戻せるか
+    private let allowsClearing: Bool
+
+    /// 未設定にできないショートカット用
+    init(shortcut: Binding<KeyboardShortcut>) {
+        _shortcut = Binding(
+            get: { shortcut.wrappedValue },
+            set: { newValue in
+                if let newValue {
+                    shortcut.wrappedValue = newValue
+                }
+            }
+        )
+        allowsClearing = false
+    }
+
+    /// 未設定にできるショートカット用。Delete キーで消せる
+    init(optionalShortcut: Binding<KeyboardShortcut?>) {
+        _shortcut = optionalShortcut
+        allowsClearing = true
+    }
 
     func makeNSView(context: Context) -> ShortcutRecorderNSView {
         let view = ShortcutRecorderNSView()
         view.onShortcutChange = { shortcut in
             self.shortcut = shortcut
         }
-        view.displayText = shortcut.displayName
+        view.allowsClearing = allowsClearing
+        view.displayText = shortcut?.displayName ?? ""
         return view
     }
 
     func updateNSView(_ nsView: ShortcutRecorderNSView, context: Context) {
-        nsView.displayText = shortcut.displayName
+        nsView.onShortcutChange = { shortcut in
+            self.shortcut = shortcut
+        }
+        nsView.allowsClearing = allowsClearing
+        nsView.displayText = shortcut?.displayName ?? ""
     }
 }
 
 final class ShortcutRecorderNSView: NSView {
-    var onShortcutChange: ((KeyboardShortcut) -> Void)?
+    var onShortcutChange: ((KeyboardShortcut?) -> Void)?
+    var allowsClearing = false
     var displayText = "" {
         didSet {
             needsDisplay = true
@@ -28,6 +56,17 @@ final class ShortcutRecorderNSView: NSView {
 
     override var acceptsFirstResponder: Bool {
         true
+    }
+
+    // 枠の色で選択中の欄が分かるよう、フォーカスが移ったら描き直す
+    override func becomeFirstResponder() -> Bool {
+        needsDisplay = true
+        return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        needsDisplay = true
+        return super.resignFirstResponder()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -39,11 +78,23 @@ final class ShortcutRecorderNSView: NSView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // 入力欄が複数あるため、選択中の欄だけがショートカットを受け取る
+        guard window?.firstResponder === self else {
+            return super.performKeyEquivalent(with: event)
+        }
         captureShortcut(from: event)
         return true
     }
 
     private func captureShortcut(from event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if allowsClearing,
+           modifiers.isEmpty,
+           [kVK_Delete, kVK_ForwardDelete].contains(Int(event.keyCode)) {
+            onShortcutChange?(nil)
+            return
+        }
+
         guard let shortcut = KeyboardShortcut(event: event),
               shortcut.isValid else {
             NSSound.beep()
@@ -64,12 +115,9 @@ final class ShortcutRecorderNSView: NSView {
         path.lineWidth = 2
         path.stroke()
 
-        let text = displayText.isEmpty ? localized("Click and type shortcut") : displayText
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 18, weight: .medium),
-            .foregroundColor: NSColor.labelColor
-        ]
-        let attributedText = NSAttributedString(string: text, attributes: attributes)
+        let isPlaceholder = displayText.isEmpty
+        let text = isPlaceholder ? localized("Click and type shortcut") : displayText
+        let attributedText = fittingText(text, isPlaceholder: isPlaceholder)
         let textSize = attributedText.size()
         let textRect = NSRect(
             x: bounds.midX - textSize.width / 2,
@@ -78,5 +126,25 @@ final class ShortcutRecorderNSView: NSView {
             height: textSize.height
         )
         attributedText.draw(in: textRect)
+    }
+
+    /// 欄の幅に収まる大きさにする。案内文は狭い欄からはみ出しやすいため、小さめから始めて縮める
+    private func fittingText(_ text: String, isPlaceholder: Bool) -> NSAttributedString {
+        let availableWidth = bounds.width - 16
+        let color = isPlaceholder ? NSColor.secondaryLabelColor : NSColor.labelColor
+        var size: CGFloat = isPlaceholder ? 13 : 18
+        while true {
+            let font = isPlaceholder
+                ? NSFont.systemFont(ofSize: size)
+                : NSFont.monospacedSystemFont(ofSize: size, weight: .medium)
+            let attributedText = NSAttributedString(
+                string: text,
+                attributes: [.font: font, .foregroundColor: color]
+            )
+            if size <= 9 || attributedText.size().width <= availableWidth {
+                return attributedText
+            }
+            size -= 1
+        }
     }
 }

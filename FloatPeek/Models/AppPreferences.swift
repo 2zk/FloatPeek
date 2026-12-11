@@ -12,6 +12,11 @@ final class AppPreferences: ObservableObject {
     @Published private(set) var quickLookBackgroundColor: QuickLookBackgroundColor
     @Published private(set) var autoHideEnabled: Bool
     @Published private(set) var autoHideDelaySeconds: Int
+    @Published private(set) var screenshotShortcut: KeyboardShortcut?
+    @Published private(set) var screenshotFolderPath: String
+    @Published private(set) var copyScreenshotToClipboard: Bool
+    @Published private(set) var screenshotFileFormat: ScreenshotFileFormat
+    @Published private(set) var screenshotFileNameTemplate: String
 
     private let userDefaults: PreferencesStoring
 
@@ -23,6 +28,11 @@ final class AppPreferences: ObservableObject {
         quickLookBackgroundColor = AppSettings.loadQuickLookBackgroundColor(from: userDefaults)
         autoHideEnabled = AppSettings.loadAutoHideEnabled(from: userDefaults)
         autoHideDelaySeconds = AppSettings.loadAutoHideDelaySeconds(from: userDefaults)
+        screenshotShortcut = AppSettings.loadScreenshotShortcut(from: userDefaults)
+        screenshotFolderPath = AppSettings.loadScreenshotFolderPath(from: userDefaults)
+        copyScreenshotToClipboard = AppSettings.loadCopyScreenshotToClipboard(from: userDefaults)
+        screenshotFileFormat = AppSettings.loadScreenshotFileFormat(from: userDefaults)
+        screenshotFileNameTemplate = AppSettings.loadScreenshotFileNameTemplate(from: userDefaults)
     }
 
     func setShortcut(_ shortcut: KeyboardShortcut) {
@@ -54,5 +64,30 @@ final class AppPreferences: ObservableObject {
     func setAutoHideDelaySeconds(_ seconds: Int) {
         AppSettings.saveAutoHideDelaySeconds(seconds, to: userDefaults)
         autoHideDelaySeconds = AppSettings.clampedAutoHideDelaySeconds(seconds)
+    }
+
+    func setScreenshotShortcut(_ shortcut: KeyboardShortcut?) {
+        AppSettings.saveScreenshotShortcut(shortcut, to: userDefaults)
+        screenshotShortcut = shortcut
+    }
+
+    func setScreenshotFolderPath(_ path: String) {
+        AppSettings.saveScreenshotFolderPath(path, to: userDefaults)
+        screenshotFolderPath = AppSettings.loadScreenshotFolderPath(from: userDefaults)
+    }
+
+    func setCopyScreenshotToClipboard(_ isEnabled: Bool) {
+        AppSettings.saveCopyScreenshotToClipboard(isEnabled, to: userDefaults)
+        copyScreenshotToClipboard = isEnabled
+    }
+
+    func setScreenshotFileFormat(_ format: ScreenshotFileFormat) {
+        AppSettings.saveScreenshotFileFormat(format, to: userDefaults)
+        screenshotFileFormat = format
+    }
+
+    func setScreenshotFileNameTemplate(_ template: String) {
+        AppSettings.saveScreenshotFileNameTemplate(template, to: userDefaults)
+        screenshotFileNameTemplate = AppSettings.loadScreenshotFileNameTemplate(from: userDefaults)
     }
 }

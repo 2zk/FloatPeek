@@ -1,4 +1,6 @@
 import AppKit
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 @testable import FloatPeek
 
@@ -107,6 +109,28 @@ final class AnnotatedImageExporterTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: resaved.path))
     }
 
+    func testSaveScreenshotWritesDPIAndDoesNotOverwrite() throws {
+        let image = TestImages.solid(width: 20, height: 10)
+        let date = Date()
+
+        let first = try AnnotatedImageExporter.saveScreenshot(image, in: temporaryDirectory, date: date, dpi: 144)
+        let second = try AnnotatedImageExporter.saveScreenshot(image, in: temporaryDirectory, date: date, dpi: 144)
+
+        XCTAssertNotEqual(first, second)
+        XCTAssertTrue(first.lastPathComponent.hasPrefix("Screenshot "))
+        XCTAssertTrue(second.lastPathComponent.hasSuffix(" 2.png"))
+        XCTAssertEqual(AnnotationDocument.loadDPI(at: first), 144)
+    }
+
+    func testPNGWithoutDPIKeepsPreviousBehavior() throws {
+        let url = temporaryDirectory.appendingPathComponent("plain.png")
+        let data = try XCTUnwrap(AnnotatedImageExporter.pngData(from: TestImages.solid(width: 4, height: 4)))
+        try data.write(to: url)
+
+        let dpi = AnnotationDocument.loadDPI(at: url)
+        XCTAssertTrue(dpi == nil || dpi == 72)
+    }
+
     func testCopyToPasteboardWritesPNG() throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("FloatPeekTests-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
@@ -153,5 +177,34 @@ final class AnnotatedImageExporterTests: XCTestCase {
             )
         )
         return (buffer[0], buffer[1], buffer[2])
+    }
+
+    func testJPEGDataHasDPIAndSize() throws {
+        let image = TestImages.solid(width: 20, height: 10)
+        let data = try XCTUnwrap(AnnotatedImageExporter.imageData(from: image, format: .jpeg, dpi: 144))
+        XCTAssertEqual(Array(data.prefix(2)), [0xFF, 0xD8])
+
+        let url = temporaryDirectory.appendingPathComponent("shot.jpg")
+        try data.write(to: url)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        XCTAssertEqual(CGImageSourceGetType(source) as String?, UTType.jpeg.identifier)
+        let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(decoded.width, 20)
+        XCTAssertEqual(decoded.height, 10)
+        XCTAssertEqual(AnnotationDocument.loadDPI(at: url), 144)
+    }
+
+    func testSaveScreenshotUsesFormatAndTemplate() throws {
+        let image = TestImages.solid(width: 20, height: 10)
+
+        let first = try AnnotatedImageExporter.saveScreenshot(
+            image, in: temporaryDirectory, date: Date(), dpi: 72, format: .jpeg, template: "Cap {seq}"
+        )
+        let second = try AnnotatedImageExporter.saveScreenshot(
+            image, in: temporaryDirectory, date: Date(), dpi: 72, format: .jpeg, template: "Cap {seq}"
+        )
+
+        XCTAssertEqual(first.lastPathComponent, "Cap 001.jpg")
+        XCTAssertEqual(second.lastPathComponent, "Cap 002.jpg")
     }
 }

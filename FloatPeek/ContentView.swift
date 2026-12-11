@@ -256,7 +256,8 @@ struct ContentView: View {
             tabManager: tabManager,
             updateSettings: updateManager,
             onReloadCurrentTab: viewModel.reload,
-            onToggleWindow: WindowManager.shared.toggleWindow
+            onToggleWindow: WindowManager.shared.toggleWindow,
+            onCaptureScreenshot: { ScreenshotCoordinator.shared.beginCapture() }
         )
     }
 

@@ -1,49 +1,66 @@
 import Carbon
 import Foundation
 
+/// グローバルショートカットの種類。値は Carbon のホットキー ID に使う
+enum HotKeyAction: UInt32, CaseIterable {
+    /// FloatPeek の表示・非表示
+    case toggleWindow = 1
+    /// 範囲を選んでスクリーンショットを撮る
+    case captureScreenshot = 2
+}
+
 @MainActor
 final class HotKeyManager {
     static let shared = HotKeyManager()
 
-    private static let shortcutID = EventHotKeyID(
-        signature: HotKeyManager.fourCharacterCode("FlPk"),
-        id: 1
-    )
+    nonisolated private static let signature = HotKeyManager.fourCharacterCode("FlPk")
+
+    private struct Registration {
+        let hotKey: EventHotKeyRef
+        let shortcut: KeyboardShortcut
+    }
 
     private var eventHandler: EventHandlerRef?
-    private var hotKey: EventHotKeyRef?
-    private var action: (@MainActor () -> Void)?
-    private var registeredShortcut: KeyboardShortcut?
+    private var registrations: [HotKeyAction: Registration] = [:]
+    private var actions: [HotKeyAction: @MainActor () -> Void] = [:]
 
     private init() {}
 
+    /// ショートカットを登録する。`nil` なら登録を外す。失敗したときは以前の登録と動作を残す
     @discardableResult
     func registerShortcut(
-        _ shortcut: KeyboardShortcut,
+        _ shortcut: KeyboardShortcut?,
+        for id: HotKeyAction,
         action: @escaping @MainActor () -> Void
     ) -> Bool {
-        self.action = action
+        guard let shortcut else {
+            unregisterHotKey(for: id)
+            actions[id] = nil
+            return true
+        }
 
         guard installEventHandlerIfNeeded() else {
             return false
         }
 
-        if registeredShortcut == shortcut, hotKey != nil {
+        if registrations[id]?.shortcut == shortcut {
+            actions[id] = action
             return true
         }
 
-        let previousShortcut = registeredShortcut
-        unregisterHotKey()
+        let previousShortcut = registrations[id]?.shortcut
+        unregisterHotKey(for: id)
 
-        let status = registerHotKey(shortcut)
+        let status = registerHotKey(shortcut, for: id)
         guard status == noErr else {
             NSLog("FloatPeek: failed to register global shortcut %@. status=%d", shortcut.displayName, status)
             if let previousShortcut {
-                registerHotKey(previousShortcut)
+                registerHotKey(previousShortcut, for: id)
             }
             return false
         }
 
+        actions[id] = action
         return true
     }
 
@@ -77,14 +94,14 @@ final class HotKeyManager {
                 )
 
                 guard status == noErr,
-                      hotKeyID.signature == HotKeyManager.shortcutID.signature,
-                      hotKeyID.id == HotKeyManager.shortcutID.id else {
+                      hotKeyID.signature == HotKeyManager.signature,
+                      let id = HotKeyAction(rawValue: hotKeyID.id) else {
                     return OSStatus(eventNotHandledErr)
                 }
 
                 let manager = Unmanaged<HotKeyManager>.fromOpaque(userData).takeUnretainedValue()
                 Task { @MainActor in
-                    manager.action?()
+                    manager.actions[id]?()
                 }
                 return noErr
             },
@@ -105,35 +122,31 @@ final class HotKeyManager {
 
     /// 成功した場合だけ登録状態を更新する
     @discardableResult
-    private func registerHotKey(_ shortcut: KeyboardShortcut) -> OSStatus {
+    private func registerHotKey(_ shortcut: KeyboardShortcut, for id: HotKeyAction) -> OSStatus {
         var hotKeyReference: EventHotKeyRef?
         let status = RegisterEventHotKey(
             shortcut.keyCode,
             shortcut.carbonModifiers,
-            Self.shortcutID,
+            EventHotKeyID(signature: Self.signature, id: id.rawValue),
             GetApplicationEventTarget(),
             0,
             &hotKeyReference
         )
 
-        guard status == noErr else {
-            return status
+        guard status == noErr, let hotKeyReference else {
+            return status == noErr ? OSStatus(eventInternalErr) : status
         }
 
-        hotKey = hotKeyReference
-        registeredShortcut = shortcut
+        registrations[id] = Registration(hotKey: hotKeyReference, shortcut: shortcut)
         return status
     }
 
-    private func unregisterHotKey() {
-        guard let hotKey else {
-            registeredShortcut = nil
+    private func unregisterHotKey(for id: HotKeyAction) {
+        guard let registration = registrations.removeValue(forKey: id) else {
             return
         }
 
-        UnregisterEventHotKey(hotKey)
-        self.hotKey = nil
-        registeredShortcut = nil
+        UnregisterEventHotKey(registration.hotKey)
     }
 
     nonisolated private static func fourCharacterCode(_ string: String) -> OSType {

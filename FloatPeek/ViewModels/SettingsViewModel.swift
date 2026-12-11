@@ -2,9 +2,11 @@ import Foundation
 
 @MainActor
 protocol ShortcutRegistering: AnyObject {
+    /// `nil` を渡すと登録を外す。失敗したときは以前の登録を残す
     @discardableResult
     func registerShortcut(
-        _ shortcut: KeyboardShortcut,
+        _ shortcut: KeyboardShortcut?,
+        for id: HotKeyAction,
         action: @escaping @MainActor () -> Void
     ) -> Bool
 }
@@ -29,6 +31,12 @@ final class SettingsViewModel: ObservableObject {
     @Published var autoHideDelaySeconds: Int
     @Published var automaticallyChecksForUpdates: Bool
     @Published var updateCheckFrequency: UpdateCheckFrequency
+    @Published var screenshotShortcut: KeyboardShortcut?
+    @Published var screenshotFolderPath: String
+    @Published var copyScreenshotToClipboard: Bool
+    @Published var screenshotFileFormat: ScreenshotFileFormat
+    @Published var screenshotFileNameTemplate: String
+    @Published private(set) var screenshotErrorMessage: String?
     @Published var tabs: [FolderTab]
     @Published var selectedTabID: FolderTab.ID?
     @Published private(set) var errorMessage: String?
@@ -45,6 +53,7 @@ final class SettingsViewModel: ObservableObject {
     private let folderChooser: FolderChoosing
     private let onReloadCurrentTab: @MainActor () -> Void
     private let onToggleWindow: @MainActor () -> Void
+    private let onCaptureScreenshot: @MainActor () -> Void
 
     /// 保存済みの設定値から下書きを作る。保存するまで各設定には反映しない
     init(
@@ -55,7 +64,8 @@ final class SettingsViewModel: ObservableObject {
         shortcutRegistrar: ShortcutRegistering = HotKeyManager.shared,
         folderChooser: FolderChoosing = FolderManager(),
         onReloadCurrentTab: @escaping @MainActor () -> Void,
-        onToggleWindow: @escaping @MainActor () -> Void
+        onToggleWindow: @escaping @MainActor () -> Void,
+        onCaptureScreenshot: @escaping @MainActor () -> Void = {}
     ) {
         shortcut = preferences.shortcut
         language = localization.language
@@ -64,6 +74,11 @@ final class SettingsViewModel: ObservableObject {
         quickLookBackgroundColor = preferences.quickLookBackgroundColor
         autoHideEnabled = preferences.autoHideEnabled
         autoHideDelaySeconds = preferences.autoHideDelaySeconds
+        screenshotShortcut = preferences.screenshotShortcut
+        screenshotFolderPath = preferences.screenshotFolderPath
+        copyScreenshotToClipboard = preferences.copyScreenshotToClipboard
+        screenshotFileFormat = preferences.screenshotFileFormat
+        screenshotFileNameTemplate = preferences.screenshotFileNameTemplate
         automaticallyChecksForUpdates = updateSettings.automaticallyChecksForUpdates
         updateCheckFrequency = updateSettings.updateCheckFrequency
         tabs = tabManager.tabs
@@ -76,6 +91,7 @@ final class SettingsViewModel: ObservableObject {
         self.folderChooser = folderChooser
         self.onReloadCurrentTab = onReloadCurrentTab
         self.onToggleWindow = onToggleWindow
+        self.onCaptureScreenshot = onCaptureScreenshot
     }
 
     func selectTab(id: FolderTab.ID) {
@@ -128,6 +144,45 @@ final class SettingsViewModel: ObservableObject {
         selectedTabID = id
     }
 
+    func chooseScreenshotFolder() {
+        let currentPath = screenshotFolderPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let initialURL = currentPath.isEmpty ? nil : URL(fileURLWithPath: currentPath, isDirectory: true)
+        guard let folderURL = folderChooser.chooseFolder(initialURL: initialURL) else {
+            return
+        }
+        screenshotFolderPath = folderURL.path
+    }
+
+    /// 保存先を未設定に戻す（最初のフォルダタブ、なければデスクトップ）
+    func clearScreenshotFolder() {
+        screenshotFolderPath = ""
+    }
+
+    var isDefaultScreenshotFileNameTemplate: Bool {
+        screenshotFileNameTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
+            == ScreenshotGeometry.defaultFileNameTemplate
+    }
+
+    func resetScreenshotFileNameTemplate() {
+        screenshotFileNameTemplate = ScreenshotGeometry.defaultFileNameTemplate
+    }
+
+    /// 今の書式と形式で保存したときの名前の例（連番は 1）
+    func screenshotFileNamePreview(date: Date = Date(), timeZone: TimeZone = .current) -> String {
+        let baseName = ScreenshotGeometry.baseFileName(
+            template: screenshotFileNameTemplate,
+            date: date,
+            sequence: 1,
+            timeZone: timeZone
+        )
+        return "\(baseName).\(screenshotFileFormat.fileExtension)"
+    }
+
+    func clearScreenshotShortcut() {
+        screenshotShortcut = nil
+        screenshotErrorMessage = nil
+    }
+
     func restoreDefaultShortcut() {
         shortcut = AppSettings.defaultShortcut
         errorMessage = nil
@@ -153,20 +208,69 @@ final class SettingsViewModel: ObservableObject {
 
     @discardableResult
     func save() -> Bool {
+        errorMessage = nil
+        screenshotErrorMessage = nil
+
         guard shortcut.isValid else {
             errorMessage = localization.localized("Unsupported shortcut.")
             return false
         }
+        if let screenshotShortcut {
+            guard screenshotShortcut.isValid else {
+                screenshotErrorMessage = localization.localized("Unsupported shortcut.")
+                return false
+            }
+            guard screenshotShortcut != shortcut else {
+                screenshotErrorMessage = localization.localized(
+                    "This shortcut is already used to show or hide FloatPeek."
+                )
+                return false
+            }
+        }
 
-        let didRegister = shortcutRegistrar.registerShortcut(shortcut, action: onToggleWindow)
+        // 2つを入れ替えたときに古い登録とぶつからないよう、撮影側をいったん外してから登録し直す
+        shortcutRegistrar.registerShortcut(nil, for: .captureScreenshot, action: onCaptureScreenshot)
+
+        let didRegister = shortcutRegistrar.registerShortcut(
+            shortcut,
+            for: .toggleWindow,
+            action: onToggleWindow
+        )
         guard didRegister else {
+            restoreSavedScreenshotShortcut()
             errorMessage = localization.localized(
                 "Could not register this shortcut. It may already be used by another app."
             )
             return false
         }
 
+        let didRegisterScreenshot = shortcutRegistrar.registerShortcut(
+            screenshotShortcut,
+            for: .captureScreenshot,
+            action: onCaptureScreenshot
+        )
+        guard didRegisterScreenshot else {
+            // 表示切り替えも保存済みの値へ戻し、設定を何も変えない
+            shortcutRegistrar.registerShortcut(
+                preferences.shortcut,
+                for: .toggleWindow,
+                action: onToggleWindow
+            )
+            restoreSavedScreenshotShortcut()
+            screenshotErrorMessage = localization.localized(
+                "Could not register this shortcut. It may already be used by another app."
+            )
+            return false
+        }
+
         preferences.setShortcut(shortcut)
+        preferences.setScreenshotShortcut(screenshotShortcut)
+        preferences.setScreenshotFolderPath(screenshotFolderPath)
+        preferences.setCopyScreenshotToClipboard(copyScreenshotToClipboard)
+        preferences.setScreenshotFileFormat(screenshotFileFormat)
+        preferences.setScreenshotFileNameTemplate(screenshotFileNameTemplate)
+        // 空欄で保存したときは既定の書式が欄に戻る
+        screenshotFileNameTemplate = preferences.screenshotFileNameTemplate
         localization.language = language
         tabManager.replaceTabs(tabs, selectedTabID: selectedTabID)
         preferences.setScaleImagesWithWindow(scaleImagesWithWindow)
@@ -180,5 +284,13 @@ final class SettingsViewModel: ObservableObject {
         updateSettings.setUpdateCheckFrequency(updateCheckFrequency)
         errorMessage = nil
         return true
+    }
+
+    private func restoreSavedScreenshotShortcut() {
+        shortcutRegistrar.registerShortcut(
+            preferences.screenshotShortcut,
+            for: .captureScreenshot,
+            action: onCaptureScreenshot
+        )
     }
 }
