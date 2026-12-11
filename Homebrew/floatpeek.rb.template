@@ -2,8 +2,7 @@ cask "floatpeek" do
   version "@VERSION@"
   sha256 "@SHA256@"
 
-  url "https://github.com/2zk/FloatPeek/releases/download/v#{version}/FloatPeek-#{version}.zip",
-      verified: "github.com/2zk/FloatPeek/"
+  url "https://github.com/2zk/FloatPeek/releases/download/v#{version}/FloatPeek-#{version}.zip"
   name "FloatPeek"
   desc "Image and PDF browser opened with a global keyboard shortcut"
   homepage "https://github.com/2zk/FloatPeek"
