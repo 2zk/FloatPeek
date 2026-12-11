@@ -14,8 +14,9 @@ struct SettingsPaneKeyBridge: NSViewRepresentable {
     let isEnabled: Bool
     let onSwitch: (Direction) -> Void
 
-    /// Ctrl+Tab は次、Ctrl+Shift+Tab は前。ほかのキーは nil
-    static func direction(keyCode: Int, modifiers: NSEvent.ModifierFlags) -> Direction? {
+    /// Ctrl+Tab は次、Ctrl+Shift+Tab は前。ほかのキーは nil。
+    /// キー監視のクロージャから呼ぶため、状態を持たない判定としてメインアクターから外す
+    nonisolated static func direction(keyCode: Int, modifiers: NSEvent.ModifierFlags) -> Direction? {
         guard keyCode == kVK_Tab else {
             return nil
         }
