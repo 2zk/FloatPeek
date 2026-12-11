@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 @MainActor
 protocol ShortcutRegistering: AnyObject {
@@ -129,6 +130,7 @@ final class SettingsViewModel: ObservableObject {
     private let homeDirectory: URL
     private let onToggleWindow: @MainActor () -> Void
     private let onCaptureScreenshot: @MainActor () -> Void
+    private var cancellables: Set<AnyCancellable> = []
 
     /// 保存済みの設定値から下書きを作る。保存するまで各設定には反映しない
     init(
@@ -176,6 +178,25 @@ final class SettingsViewModel: ObservableObject {
         self.homeDirectory = homeDirectory
         self.onToggleWindow = onToggleWindow
         self.onCaptureScreenshot = onCaptureScreenshot
+
+        // 設定を開いたまま一覧でタブを切り替えても、保存で元のタブへ戻さないよう下書きの選択を合わせる
+        tabManager.$selectedTabID
+            .dropFirst()
+            .sink { [weak self] selectedID in
+                MainActor.assumeIsolated {
+                    self?.followListSelection(selectedID)
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    /// 一覧で選んだタブが下書きにも残っていれば、下書きの選択もそのタブにする
+    private func followListSelection(_ selectedID: FolderTab.ID?) {
+        guard let selectedID,
+              tabs.contains(where: { $0.id == selectedID }) else {
+            return
+        }
+        selectedTabID = selectedID
     }
 
     func selectTab(id: FolderTab.ID) {

@@ -6,7 +6,6 @@ struct ContentView: View {
     @EnvironmentObject private var preferences: AppPreferences
     @EnvironmentObject private var tabManager: FolderTabManager
     @EnvironmentObject private var appCoordinator: AppCoordinator
-    @EnvironmentObject private var updateManager: UpdateManager
     @State private var gridColumnCount = 1
     @State private var scrollTargetFileID: FileItem.ID?
     @State private var renamingFileID: FileItem.ID?
@@ -170,12 +169,6 @@ struct ContentView: View {
         .onChange(of: tabManager.tabs) { _, _ in
             syncSelectedTab()
         }
-        .sheet(isPresented: $appCoordinator.isShowingSettings) {
-            SettingsView(
-                viewModel: makeSettingsViewModel(),
-                updateManager: updateManager
-            )
-        }
         .alert(
             viewModel.fileActionError?.title ?? "",
             isPresented: $viewModel.isShowingFileActionError,
@@ -191,10 +184,6 @@ struct ContentView: View {
 
     @discardableResult
     private func handleKeyDown(_ key: HandledKey) -> Bool {
-        guard !appCoordinator.isShowingSettings else {
-            return false
-        }
-
         guard renamingFileID == nil else {
             return false
         }
@@ -258,17 +247,6 @@ struct ContentView: View {
 
     private var displayedGridColumnCount: Int {
         preferences.scaleImagesWithWindow ? 1 : gridColumnCount
-    }
-
-    private func makeSettingsViewModel() -> SettingsViewModel {
-        SettingsViewModel(
-            preferences: preferences,
-            localization: localization,
-            tabManager: tabManager,
-            updateSettings: updateManager,
-            onToggleWindow: WindowManager.shared.toggleWindow,
-            onCaptureScreenshot: { ScreenshotCoordinator.shared.beginCapture() }
-        )
     }
 
     /// 保存先が別のタブのフォルダなら、そのタブへ切り替えてからファイルを選ぶ。タブにないフォルダなら何もしない。

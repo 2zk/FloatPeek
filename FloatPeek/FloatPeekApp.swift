@@ -33,9 +33,18 @@ struct FloatPeekApp: App {
             }
 
             CommandGroup(replacing: .appSettings) {
+                // ボタンを押した時点ではなく、メニューを組み立てる時点の参照を渡す
+                let preferences = preferences
+                let localization = localization
+                let tabManager = tabManager
+                let updateManager = updateManager
                 Button(localization.localized("Settings…")) {
-                    WindowManager.shared.showWindow()
-                    appCoordinator.requestSettings()
+                    SettingsWindowController.shared.show(
+                        preferences: preferences,
+                        localization: localization,
+                        tabManager: tabManager,
+                        updateManager: updateManager
+                    )
                 }
                 .keyboardShortcut(",", modifiers: [.command])
             }
@@ -77,13 +86,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// 更新後の再起動と同じく、シートを閉じてから終了する
+    /// 更新後の再起動と同じく、設定画面とシートを閉じてから終了する
     private lazy var sheetClosingTerminator = SparkleUpdateLifecycleDelegate(
         dismissSettings: { AppCoordinator.shared.dismissSettings() }
     )
 
     /// システム設定の「終了して再度開く」などの外部からの終了要求。
-    /// AppKit はシートを開いているウィンドウがあると終了を断るため、設定画面などのシートを閉じてから終了する。
+    /// AppKit はシートを開いているウィンドウがあると終了を断るため、設定画面とシートを閉じてから終了する。
     /// 保存していない設定の変更は破棄する
     @objc private func handleQuitAppleEvent(
         _ event: NSAppleEventDescriptor,

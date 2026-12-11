@@ -842,6 +842,32 @@ final class SettingsViewModelTests: XCTestCase {
         )
     }
 
+    func testListSelectionWhileSettingsAreOpenIsKeptOnSave() {
+        let first = FolderTab(name: "First", folderPath: "/tmp/First")
+        let second = FolderTab(name: "Second", folderPath: "/tmp/Second")
+        let context = makeContext(initialTabs: [first, second])
+
+        context.tabManager.selectTab(id: second.id)
+
+        XCTAssertEqual(context.viewModel.selectedTabID, second.id)
+
+        context.viewModel.language = .japanese
+        XCTAssertTrue(context.viewModel.save())
+
+        XCTAssertEqual(context.tabManager.selectedTabID, second.id)
+    }
+
+    func testListSelectionOfTabRemovedInDraftDoesNotChangeDraftSelection() {
+        let first = FolderTab(name: "First", folderPath: "/tmp/First")
+        let second = FolderTab(name: "Second", folderPath: "/tmp/Second")
+        let context = makeContext(initialTabs: [first, second])
+
+        context.viewModel.removeTab(id: second.id)
+        context.tabManager.selectTab(id: second.id)
+
+        XCTAssertEqual(context.viewModel.selectedTabID, first.id)
+    }
+
     private func makeContext(
         shortcutRegistrar: TestShortcutRegistrar? = nil,
         screenCapturePermission: TestScreenCapturePermission? = nil,
@@ -850,7 +876,8 @@ final class SettingsViewModelTests: XCTestCase {
         folderChooser: TestFolderChooser? = nil,
         preferences: InMemoryPreferences? = nil,
         appPreferences: AppPreferences? = nil,
-        updateSettings: TestUpdateSettings? = nil
+        updateSettings: TestUpdateSettings? = nil,
+        initialTabs: [FolderTab] = [FolderTab(name: "First", folderPath: "/tmp/First")]
     ) -> TestContext {
         let shortcutRegistrar = shortcutRegistrar ?? TestShortcutRegistrar()
         let folderChooser = folderChooser ?? TestFolderChooser()
@@ -860,7 +887,6 @@ final class SettingsViewModelTests: XCTestCase {
         preferences.set(AppLanguage.english.rawValue, forKey: AppSettings.languageKey)
         let localization = LocalizationManager(userDefaults: preferences)
         let tabManager = FolderTabManager(userDefaults: preferences)
-        let initialTabs = [FolderTab(name: "First", folderPath: "/tmp/First")]
         tabManager.replaceTabs(initialTabs, selectedTabID: initialTabs[0].id)
         let viewModel = SettingsViewModel(
             preferences: appPreferences,

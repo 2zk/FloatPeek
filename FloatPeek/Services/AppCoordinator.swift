@@ -10,7 +10,9 @@ struct FileRevealRequest: Equatable {
 final class AppCoordinator: ObservableObject {
     static let shared = AppCoordinator()
 
-    @Published var isShowingSettings = false
+    /// 設定ウィンドウを開いているか。開閉は SettingsWindowController が行い、
+    /// dismissSettings() で閉じる依頼を出せる
+    @Published private(set) var isShowingSettings = false
     @Published private(set) var fileRevealRequest: FileRevealRequest?
     /// メインウィンドウが画面に表示されているか。起動時は SwiftUI が表示する
     @Published private(set) var isWindowVisible = true

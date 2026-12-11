@@ -3,54 +3,96 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
-    /// 表示タブでフォルダを2つ登録してもスクロールせずに収まる高さ
-    private static let settingsSize = CGSize(width: 640, height: 670)
     /// ラベルと操作部品が離れすぎないよう、タブの内容の幅を抑える
     private static let paneContentMaxWidth: CGFloat = 460
     /// 表示タブはフォルダの行（名前・フォルダ選択・削除）を並べるため、少し広くする
     private static let displayPaneContentMaxWidth: CGFloat = 560
 
-    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var localization: LocalizationManager
 
     @StateObject private var viewModel: SettingsViewModel
     @ObservedObject private var updateManager: UpdateManager
     @State private var draggedTabID: FolderTab.ID?
     @State private var selectedPane: SettingsPane = .general
+    /// 表示中のタブの内容の高さ。タブを切り替えるたびに測り直す
+    @State private var paneContentHeight: CGFloat?
+    /// タブバーとボタン行の高さ。ウィンドウに必要な高さを求めるのに使う
+    @State private var paneBarHeight: CGFloat = 0
+    @State private var actionBarHeight: CGFloat = 0
 
-    /// シートの再描画のたびに ViewModel を作り直さないよう、最初の1回だけ評価する
+    /// 選んだタブ。ウィンドウのタイトルに使う
+    private let onPaneChange: (SettingsPane) -> Void
+    /// スクロールせずに全体が収まる高さ。ウィンドウの高さを合わせるのに使う
+    private let onPreferredHeightChange: (CGFloat) -> Void
+    /// 入力中の欄を確定させる。設定画面のウィンドウだけを対象にする
+    private let onCommitPendingEdits: () -> Void
+    private let onClose: () -> Void
+
+    /// 再描画のたびに ViewModel を作り直さないよう、最初の1回だけ評価する
     init(
         viewModel: @autoclosure @escaping () -> SettingsViewModel,
         updateManager: UpdateManager,
-        initialPane: SettingsPane = .general
+        initialPane: SettingsPane = .general,
+        onPaneChange: @escaping (SettingsPane) -> Void = { _ in },
+        onPreferredHeightChange: @escaping (CGFloat) -> Void = { _ in },
+        onCommitPendingEdits: @escaping () -> Void = { NSApp.keyWindow?.makeFirstResponder(nil) },
+        onClose: @escaping () -> Void
     ) {
         _viewModel = StateObject(wrappedValue: viewModel())
         _updateManager = ObservedObject(wrappedValue: updateManager)
         _selectedPane = State(initialValue: initialPane)
+        self.onPaneChange = onPaneChange
+        self.onPreferredHeightChange = onPreferredHeightChange
+        self.onCommitPendingEdits = onCommitPendingEdits
+        self.onClose = onClose
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsPaneBar(
-                selectedPane: selectedPane,
-                errorPane: viewModel.errorPane,
-                onSelect: selectPane
-            )
-            .padding(.horizontal, 20)
-            .padding(.vertical, 8)
+            VStack(spacing: 0) {
+                SettingsPaneBar(
+                    selectedPane: selectedPane,
+                    errorPane: viewModel.errorPane,
+                    onSelect: selectPane
+                )
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
 
-            Divider()
+                Divider()
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                paneBarHeight = height
+            }
 
+            // ウィンドウが内容より低いとき（画面に収まらないとき）だけスクロールする
             paneContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-            Divider()
+            VStack(spacing: 0) {
+                Divider()
 
-            actionButtons
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+                actionButtons
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                actionBarHeight = height
+            }
         }
-        .frame(width: Self.settingsSize.width, height: Self.settingsSize.height)
+        .frame(width: SettingsWindowController.contentWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .onChange(of: selectedPane, initial: true) { _, pane in
+            onPaneChange(pane)
+        }
+        .onChange(of: preferredHeight, initial: true) { _, height in
+            if let height {
+                onPreferredHeightChange(height)
+            }
+        }
         .background(
             SettingsPaneKeyBridge(isEnabled: !viewModel.isRecordingShortcut) { direction in
                 switch direction {
@@ -116,7 +158,21 @@ struct SettingsView: View {
             .frame(maxWidth: maxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
             .padding(20)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                paneContentHeight = height
+            }
         }
+    }
+
+    /// タブバー・表示中のタブの内容・ボタン行がすべて収まる高さ。測り終えるまでは nil
+    private var preferredHeight: CGFloat? {
+        guard let paneContentHeight, paneBarHeight > 0, actionBarHeight > 0 else {
+            return nil
+        }
+
+        return (paneBarHeight + paneContentHeight + actionBarHeight).rounded(.up)
     }
 
     /// 見出しと中身のまとまり。全タブで見出しの大きさをそろえる
@@ -145,7 +201,7 @@ struct SettingsView: View {
 
     /// 数値欄は確定するまで下書きへ反映されないので、タブ切り替えや保存の前に編集を終わらせる
     private func commitPendingEdits() {
-        NSApp.keyWindow?.makeFirstResponder(nil)
+        onCommitPendingEdits()
     }
 
     // MARK: - Sections
@@ -487,14 +543,14 @@ struct SettingsView: View {
             Spacer()
 
             Button(localization.localized("Cancel")) {
-                dismiss()
+                onClose()
             }
             .keyboardShortcut(.cancelAction)
 
             Button(localization.localized("Save")) {
                 commitPendingEdits()
                 if viewModel.save() {
-                    dismiss()
+                    onClose()
                 } else if let errorPane = viewModel.errorPane {
                     selectedPane = errorPane
                 }

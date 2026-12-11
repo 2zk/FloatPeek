@@ -92,8 +92,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
         let window = resolvedWindow()
 
-        // 設定画面を開いている間は、シートごと隠さず前面に出すだけにする
-        if coordinator.isShowingSettings || window?.attachedSheet != nil {
+        // 警告などのシートを開いている間は、シートごと隠さず前面に出すだけにする
+        if window?.attachedSheet != nil {
             showWindow()
             return
         }
@@ -166,8 +166,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
         applicationObservers = [resignObserver, becomeObserver]
     }
 
-    /// Quick Look 表示中、ポインタがウィンドウ上にある間、ドラッグ中、設定画面を開いている間は隠さない。
-    /// 設定画面から「システム設定を開く」とアプリが非アクティブになるため、シートごと隠れないようにする
+    /// Quick Look 表示中、ポインタがウィンドウ上にある間、ドラッグ中、シートを開いている間は隠さない。
+    /// シートを開いたまま他のアプリへ切り替えても、シートごと隠れないようにする
     static func shouldAutoHide(
         isWindowVisible: Bool,
         isPreviewing: Bool,
