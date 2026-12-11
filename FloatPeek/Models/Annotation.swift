@@ -187,9 +187,32 @@ struct Annotation: Identifiable, Equatable {
 /// 画像サイズに応じた線幅や文字サイズ。Retina のスクショでも線が細くなりすぎないようにする
 struct AnnotationMetrics: Equatable {
     let imageSize: CGSize
+    /// 画像の 1 ポイントあたりのピクセル数。Retina のスクショ（144dpi）なら 2
+    let pixelsPerPoint: CGFloat
+
+    init(imageSize: CGSize, pixelsPerPoint: CGFloat = 1) {
+        self.imageSize = imageSize
+        self.pixelsPerPoint = pixelsPerPoint.isFinite ? min(max(pixelsPerPoint, 1), 4) : 1
+    }
+
+    /// DPI 情報から 1 ポイントあたりのピクセル数を求める。情報がなければ 1
+    static func pixelsPerPoint(dpi: CGFloat?) -> CGFloat {
+        guard let dpi, dpi.isFinite, dpi > 0 else {
+            return 1
+        }
+        return dpi / 72
+    }
+
+    private var shortSide: CGFloat {
+        min(imageSize.width, imageSize.height)
+    }
+
+    private var longSide: CGFloat {
+        max(imageSize.width, imageSize.height)
+    }
 
     private var baseUnit: CGFloat {
-        max(2, min(imageSize.width, imageSize.height) / 220)
+        max(2 * pixelsPerPoint, shortSide / 220)
     }
 
     func lineWidth(for strokeWidth: AnnotationStrokeWidth) -> CGFloat {
@@ -197,7 +220,15 @@ struct AnnotationMetrics: Equatable {
     }
 
     func fontSize(for strokeWidth: AnnotationStrokeWidth) -> CGFloat {
-        max(14, baseUnit * 6.5) * (0.75 + strokeWidth.scale * 0.25)
+        // 画面上で 16pt 以上、縦長の画像では長辺にも合わせ、画面の UI 文字より目立たせる。
+        // 極端に横長の画像や小さな切り抜きでは、文字が画像を覆わないよう短辺で上限を決める
+        let preferred = max(
+            16 * pixelsPerPoint,
+            baseUnit * 6.5,
+            min(longSide / 50, shortSide / 10)
+        )
+        let upperLimit = max(14, shortSide / 3)
+        return min(preferred, upperLimit) * (0.75 + strokeWidth.scale * 0.25)
     }
 }
 

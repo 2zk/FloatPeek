@@ -97,7 +97,8 @@ final class SettingsViewModelTests: XCTestCase {
 
     func testKeyboardShortcutDisplayNameListsModifiersAndKey() {
         let defaultShortcut = AppSettings.defaultShortcut
-        XCTAssertEqual(defaultShortcut.displayName, "⌘⇧1")
+        // PoC 版は main 版と衝突しないよう ⌘⇧2 を既定にしている
+        XCTAssertEqual(defaultShortcut.displayName, PoCBranding.isEnabled ? "⌘⇧2" : "⌘⇧1")
         XCTAssertTrue(defaultShortcut.isValid)
 
         let allModifiers = KeyboardShortcut(

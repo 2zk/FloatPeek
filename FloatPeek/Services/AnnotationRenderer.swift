@@ -28,7 +28,9 @@ enum AnnotationLayout {
     }
 
     static func textFrame(for annotation: Annotation, metrics: AnnotationMetrics) -> CGRect {
-        CGRect(origin: annotation.start, size: textSize(for: annotation, metrics: metrics))
+        let frame = CGRect(origin: annotation.start, size: textSize(for: annotation, metrics: metrics))
+        // 縁取りが切れないよう、線幅ぶん内側に収める
+        return keepingInsideImage(frame, metrics: metrics, margin: metrics.lineWidth(for: annotation.strokeWidth))
     }
 
     static func callout(for annotation: Annotation, metrics: AnnotationMetrics) -> Callout {
@@ -40,11 +42,17 @@ enum AnnotationLayout {
             width: textSize.width + horizontalPadding * 2,
             height: textSize.height + verticalPadding * 2
         )
-        let body = CGRect(
-            x: annotation.end.x - bodySize.width / 2,
-            y: annotation.end.y - bodySize.height / 2,
-            width: bodySize.width,
-            height: bodySize.height
+        let lineWidth = metrics.lineWidth(for: annotation.strokeWidth)
+        // 画像の端の近くでも本体が切れないよう、はみ出す分だけ内側へずらす
+        let body = keepingInsideImage(
+            CGRect(
+                x: annotation.end.x - bodySize.width / 2,
+                y: annotation.end.y - bodySize.height / 2,
+                width: bodySize.width,
+                height: bodySize.height
+            ),
+            metrics: metrics,
+            margin: lineWidth
         )
         let textFrame = CGRect(
             x: body.minX + horizontalPadding,
@@ -52,11 +60,28 @@ enum AnnotationLayout {
             width: textSize.width,
             height: textSize.height
         )
-        let lineWidth = metrics.lineWidth(for: annotation.strokeWidth)
         let tailTip = body.insetBy(dx: -lineWidth * 3, dy: -lineWidth * 3).contains(annotation.start)
             ? nil
             : annotation.start
         return Callout(body: body, textFrame: textFrame, tailTip: tailTip)
+    }
+
+    /// 矩形が画像（周囲 margin を除く）からはみ出す場合に、はみ出す分だけ内側へずらす。
+    /// 画像より大きい場合は左上をそろえる
+    static func keepingInsideImage(_ rect: CGRect, metrics: AnnotationMetrics, margin: CGFloat) -> CGRect {
+        let imageSize = metrics.imageSize
+        guard imageSize.width > 0, imageSize.height > 0 else {
+            return rect
+        }
+
+        let area = CGRect(origin: .zero, size: imageSize).insetBy(
+            dx: min(margin, imageSize.width / 2),
+            dy: min(margin, imageSize.height / 2)
+        )
+        var result = rect
+        result.origin.x = max(area.minX, min(rect.minX, area.maxX - rect.width))
+        result.origin.y = max(area.minY, min(rect.minY, area.maxY - rect.height))
+        return result
     }
 
     /// 選択枠を描くための外接矩形
@@ -172,7 +197,7 @@ enum AnnotationRenderer {
             context.setShadow(offset: .zero, blur: 0, color: nil)
             drawOutlinedText(
                 annotation.text,
-                at: annotation.start,
+                at: AnnotationLayout.textFrame(for: annotation, metrics: metrics).origin,
                 font: AnnotationLayout.font(for: annotation, metrics: metrics),
                 fillColor: annotation.color.cgColor,
                 outlineColor: annotation.color.textOutlineColor,

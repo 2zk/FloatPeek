@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import SwiftUI
 
 /// 画像編集 PoC ブランチのビルドを main 版と見分けるための設定。
@@ -8,6 +9,8 @@ enum PoCBranding {
     static let appName = "FloatPeek PoC"
     static let badgeText = "PoC"
     static let tintColor = NSColor.systemOrange
+    /// main 版（⌘⇧1）と同時に起動しても両方のウィンドウが切り替わらないよう、既定を ⌘⇧2 にする
+    static let defaultShortcutKeyCode = kVK_ANSI_2
 
     static var tint: Color {
         Color(nsColor: tintColor)

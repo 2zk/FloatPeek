@@ -190,6 +190,74 @@ final class AnnotationGeometryTests: XCTestCase {
         XCTAssertTrue(AnnotationGeometry.contains(CGPoint(x: 30, y: 30), annotation: callout, metrics: metrics, tolerance: 4))
     }
 
+    func testCalloutBodyNearImageEdgeStaysInsideImage() {
+        let imageRect = CGRect(origin: .zero, size: metrics.imageSize)
+        let corners = [CGPoint(x: 398, y: 398), CGPoint(x: 2, y: 2), CGPoint(x: 398, y: 2), CGPoint(x: 2, y: 398)]
+
+        for corner in corners {
+            let callout = Annotation(
+                kind: .callout,
+                start: CGPoint(x: 200, y: 200),
+                end: corner,
+                color: .red,
+                strokeWidth: .thick,
+                text: "Long callout text"
+            )
+
+            let layout = AnnotationLayout.callout(for: callout, metrics: metrics)
+
+            XCTAssertTrue(imageRect.contains(layout.body), "\(corner)")
+            XCTAssertTrue(layout.body.contains(layout.textFrame), "\(corner)")
+            XCTAssertEqual(layout.tailTip, CGPoint(x: 200, y: 200))
+        }
+    }
+
+    func testCalloutAwayFromEdgeIsCenteredOnDragEnd() {
+        let callout = Annotation(
+            kind: .callout,
+            start: CGPoint(x: 50, y: 50),
+            end: CGPoint(x: 200, y: 200),
+            color: .red,
+            strokeWidth: .medium,
+            text: "Hi"
+        )
+
+        let body = AnnotationLayout.callout(for: callout, metrics: metrics).body
+
+        XCTAssertEqual(body.midX, 200, accuracy: 0.001)
+        XCTAssertEqual(body.midY, 200, accuracy: 0.001)
+    }
+
+    func testTextNearRightEdgeStaysInsideImage() {
+        let imageRect = CGRect(origin: .zero, size: metrics.imageSize)
+        let text = Annotation(
+            kind: .text,
+            start: CGPoint(x: 390, y: 395),
+            end: CGPoint(x: 390, y: 395),
+            color: .red,
+            strokeWidth: .medium,
+            text: "Text near the edge"
+        )
+
+        let frame = AnnotationLayout.textFrame(for: text, metrics: metrics)
+
+        XCTAssertTrue(imageRect.contains(frame))
+        XCTAssertTrue(AnnotationGeometry.contains(CGPoint(x: frame.midX, y: frame.midY), annotation: text, metrics: metrics, tolerance: 0))
+    }
+
+    func testTextAwayFromEdgeStartsAtClickPoint() {
+        let text = Annotation(
+            kind: .text,
+            start: CGPoint(x: 40, y: 60),
+            end: CGPoint(x: 40, y: 60),
+            color: .red,
+            strokeWidth: .medium,
+            text: "Hi"
+        )
+
+        XCTAssertEqual(AnnotationLayout.textFrame(for: text, metrics: metrics).origin, CGPoint(x: 40, y: 60))
+    }
+
     func testFittedRectKeepsAspectRatioAndNeverUpscales() {
         let fitted = AnnotationGeometry.fittedRect(
             imageSize: CGSize(width: 2000, height: 1000),
@@ -213,6 +281,49 @@ final class AnnotationGeometryTests: XCTestCase {
 
         XCTAssertGreaterThan(retina.lineWidth(for: .medium), small.lineWidth(for: .medium))
         XCTAssertGreaterThan(retina.lineWidth(for: .thick), retina.lineWidth(for: .thin))
+    }
+
+    func testRetinaScreenshotTextIsAtLeastSixteenPoints() {
+        // ⌘⇧4 で切り抜いた 400×250pt 相当の Retina スクショ
+        let metrics = AnnotationMetrics(
+            imageSize: CGSize(width: 800, height: 500),
+            pixelsPerPoint: AnnotationMetrics.pixelsPerPoint(dpi: 144)
+        )
+
+        XCTAssertGreaterThanOrEqual(metrics.fontSize(for: .medium) / metrics.pixelsPerPoint, 16)
+        XCTAssertGreaterThanOrEqual(metrics.lineWidth(for: .medium) / metrics.pixelsPerPoint, 2)
+    }
+
+    func testTallImageTextFollowsLongSide() {
+        let tall = AnnotationMetrics(imageSize: CGSize(width: 616, height: 1416))
+
+        XCTAssertEqual(tall.fontSize(for: .medium), 1416 / 50, accuracy: 0.001)
+    }
+
+    func testLargeScreenshotKeepsPreviousSizes() {
+        let screen = AnnotationMetrics(
+            imageSize: CGSize(width: 3024, height: 1964),
+            pixelsPerPoint: 2
+        )
+
+        XCTAssertEqual(screen.lineWidth(for: .medium), 1964 / 220, accuracy: 0.001)
+        XCTAssertEqual(screen.fontSize(for: .medium), 3024 / 50, accuracy: 0.001)
+    }
+
+    func testWideOrTinyImagesDoNotGetOversizedText() {
+        let panorama = AnnotationMetrics(imageSize: CGSize(width: 4000, height: 300))
+        let tinyRetinaCrop = AnnotationMetrics(imageSize: CGSize(width: 200, height: 60), pixelsPerPoint: 2)
+
+        XCTAssertLessThanOrEqual(panorama.fontSize(for: .medium), 300 / 3)
+        XCTAssertLessThanOrEqual(panorama.fontSize(for: .medium), 32)
+        XCTAssertLessThanOrEqual(tinyRetinaCrop.fontSize(for: .medium), 20)
+    }
+
+    func testPixelsPerPointFromDPI() {
+        XCTAssertEqual(AnnotationMetrics.pixelsPerPoint(dpi: 144), 2)
+        XCTAssertEqual(AnnotationMetrics.pixelsPerPoint(dpi: 72), 1)
+        XCTAssertEqual(AnnotationMetrics.pixelsPerPoint(dpi: nil), 1)
+        XCTAssertEqual(AnnotationMetrics(imageSize: CGSize(width: 10, height: 10), pixelsPerPoint: 0.5).pixelsPerPoint, 1)
     }
 
     func testShortcutKeys() {

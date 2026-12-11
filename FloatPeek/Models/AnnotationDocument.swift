@@ -23,11 +23,12 @@ final class AnnotationDocument: ObservableObject {
     private var pendingSnapshot: [Annotation]?
     private var statusClearTask: Task<Void, Never>?
 
-    init(sourceURL: URL, image: CGImage) {
+    init(sourceURL: URL, image: CGImage, pixelsPerPoint: CGFloat = 1) {
         self.sourceURL = sourceURL
         self.image = image
         self.metrics = AnnotationMetrics(
-            imageSize: CGSize(width: image.width, height: image.height)
+            imageSize: CGSize(width: image.width, height: image.height),
+            pixelsPerPoint: pixelsPerPoint
         )
     }
 
@@ -36,7 +37,11 @@ final class AnnotationDocument: ObservableObject {
         guard let image = Self.loadImage(at: url) else {
             return nil
         }
-        self.init(sourceURL: url, image: image)
+        self.init(
+            sourceURL: url,
+            image: image,
+            pixelsPerPoint: AnnotationMetrics.pixelsPerPoint(dpi: Self.loadDPI(at: url))
+        )
     }
 
     var canUndo: Bool {
@@ -201,6 +206,16 @@ final class AnnotationDocument: ObservableObject {
         if let selectedID, annotation(withID: selectedID) == nil {
             self.selectedID = nil
         }
+    }
+
+    /// 画像の DPI を読む。Retina のスクショは 144 になる。情報がなければ nil
+    nonisolated static func loadDPI(at url: URL) -> CGFloat? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let dpi = properties[kCGImagePropertyDPIWidth] as? NSNumber else {
+            return nil
+        }
+        return CGFloat(dpi.doubleValue)
     }
 
     nonisolated static func loadImage(at url: URL) -> CGImage? {
