@@ -183,3 +183,12 @@
 
 /* 注釈エディタ：保存形式 */
 "File format for Save Copy" = "別名で保存するときの形式";
+
+/* 注釈エディタ：QR コード読み取り */
+"Read QR Code" = "QR コードを読み取る";
+"QR Code" = "QR コード";
+"Reading QR code…" = "QR コードを読み取っています…";
+"No QR code found." = "QR コードが見つかりませんでした。";
+"Could not read the QR code." = "QR コードを読み取れませんでした。";
+"Copied" = "コピーしました";
+"Close" = "閉じる";

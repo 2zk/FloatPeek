@@ -42,7 +42,7 @@ FloatPeek は、スクリーンショットなどを保存したフォルダを�
 - 外部アプリへのドラッグ＆ドロップ
 - フォルダ変更の監視と自動再読み込み
 - 範囲指定スクリーンショット（ショートカットで撮影し、表示中のフォルダへ保存。クリップボードへのコピーとエディタで開くのが既定）
-- 画像注釈エディタ（四角、塗りつぶし、矢印、テキスト、吹き出し、番号。`⌘↩` でコピーして閉じる。`⌘S` で PNG か JPEG を選んで別名保存）
+- 画像注釈エディタ（四角、塗りつぶし、矢印、テキスト、吹き出し、番号。`⌘↩` でコピーして閉じる。`⌘S` で PNG か JPEG を選んで別名保存。画像に写った QR コードの読み取り）
 - 日本語・英語表示
 - ウィンドウ位置とサイズの保存
 - 毎週（設定で毎日・毎月へ変更可能）の自動アップデート確認と承認後のインストール
@@ -166,6 +166,8 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 
 撮影直後に開いた画像だけは、`⌘S` で撮影したファイルそのものを上書き保存します。コピーも保存もしていない注釈があるときは、`Esc` を2回押すと破棄して閉じます。
 
+上部の QR コードボタンを押すと、画像に写った QR コードを読み取り、ダイアログに文字列を表示します。`⌘C` で全文（範囲を選んでいればその部分）をコピーし、`Esc` で閉じます。自動ではクリップボードへコピーしません。
+
 ### ファイルの選択と操作
 
 | 操作 | 結果 |
@@ -246,7 +248,7 @@ FloatPeek also displays PDF thumbnails and file icons for common documents.
 - Drag files into other apps
 - Monitor the visible folder and reload automatically
 - Area screenshots with a shortcut, saved to the visible folder (copied to the clipboard and opened in the editor by default)
-- Image annotation editor: rectangles, filled rectangles, arrows, text, callouts, and numbers; `⌘↩` copies and closes, and `⌘S` saves a copy as PNG or JPEG
+- Image annotation editor: rectangles, filled rectangles, arrows, text, callouts, and numbers; `⌘↩` copies and closes, `⌘S` saves a copy as PNG or JPEG, and QR codes in the image can be read
 - English and Japanese interfaces
 - Restore the saved window position and size
 - Check for updates weekly by default (daily or monthly in Settings) and install only after approval
@@ -369,6 +371,8 @@ Switch colors with `1`–`5` (red, yellow, blue, green, black). Press `Delete` t
 | `⌘S` | Save `name-edited.png` next to the original. Choose `PNG` or `JPEG` at the bottom; JPEG saves `name-edited.jpg`. The original image is never overwritten |
 
 Only an image opened right after a capture is overwritten in place by `⌘S`. If there are annotations you have not copied or saved, press `Esc` twice to discard them and close.
+
+Click the QR code button in the toolbar to read QR codes in the image and show their text in a dialog. Press `⌘C` to copy all of it (or just the selected part), and `Esc` to close. Nothing is copied to the clipboard automatically.
 
 ### File selection and actions
 

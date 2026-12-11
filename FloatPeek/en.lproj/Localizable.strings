@@ -183,3 +183,12 @@
 
 /* 注釈エディタ：保存形式 */
 "File format for Save Copy" = "File format for Save Copy";
+
+/* 注釈エディタ：QR コード読み取り */
+"Read QR Code" = "Read QR Code";
+"QR Code" = "QR Code";
+"Reading QR code…" = "Reading QR code…";
+"No QR code found." = "No QR code found.";
+"Could not read the QR code." = "Could not read the QR code.";
+"Copied" = "Copied";
+"Close" = "Close";

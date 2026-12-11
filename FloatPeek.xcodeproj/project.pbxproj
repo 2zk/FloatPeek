@@ -11,10 +11,13 @@
 		9A0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift */; };
 		9A00000F2C39000100A00001 /* ScreenshotGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000F2C39000100A00001 /* ScreenshotGeometryTests.swift */; };
 		9A0000092C39000100A00001 /* AnnotationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000092C39000100A00001 /* AnnotationTests.swift */; };
+		9A0000132C39000100A00001 /* QRCodeReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000132C39000100A00001 /* QRCodeReaderTests.swift */; };
 		9A0000082C39000100A00001 /* ImageEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000082C39000100A00001 /* ImageEditorView.swift */; };
+		9A0000122C39000100A00001 /* QRCodeResultSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000122C39000100A00001 /* QRCodeResultSheet.swift */; };
 		9A0000072C39000100A00001 /* AnnotationCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000072C39000100A00001 /* AnnotationCanvasView.swift */; };
 		9A00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift */; };
 		9A0000062C39000100A00001 /* ImageEditorWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000062C39000100A00001 /* ImageEditorWindowController.swift */; };
+		9A0000112C39000100A00001 /* QRCodeReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000112C39000100A00001 /* QRCodeReader.swift */; };
 		9A0000052C39000100A00001 /* AnnotatedImageExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000052C39000100A00001 /* AnnotatedImageExporter.swift */; };
 		9A00000D2C39000100A00001 /* ScreenshotCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000D2C39000100A00001 /* ScreenshotCoordinator.swift */; };
 		9A00000C2C39000100A00001 /* ScreenCapturer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000C2C39000100A00001 /* ScreenCapturer.swift */; };
@@ -87,10 +90,13 @@
 		9B0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCoordinatorTests.swift; sourceTree = "<group>"; };
 		9B00000F2C39000100A00001 /* ScreenshotGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotGeometryTests.swift; sourceTree = "<group>"; };
 		9B0000092C39000100A00001 /* AnnotationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationTests.swift; sourceTree = "<group>"; };
+		9B0000132C39000100A00001 /* QRCodeReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeReaderTests.swift; sourceTree = "<group>"; };
 		9B0000082C39000100A00001 /* ImageEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageEditorView.swift; sourceTree = "<group>"; };
+		9B0000122C39000100A00001 /* QRCodeResultSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeResultSheet.swift; sourceTree = "<group>"; };
 		9B0000072C39000100A00001 /* AnnotationCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationCanvasView.swift; sourceTree = "<group>"; };
 		9B00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotOverlayWindow.swift; sourceTree = "<group>"; };
 		9B0000062C39000100A00001 /* ImageEditorWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageEditorWindowController.swift; sourceTree = "<group>"; };
+		9B0000112C39000100A00001 /* QRCodeReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeReader.swift; sourceTree = "<group>"; };
 		9B0000052C39000100A00001 /* AnnotatedImageExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotatedImageExporter.swift; sourceTree = "<group>"; };
 		9B00000D2C39000100A00001 /* ScreenshotCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCoordinator.swift; sourceTree = "<group>"; };
 		9B00000C2C39000100A00001 /* ScreenCapturer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCapturer.swift; sourceTree = "<group>"; };
@@ -244,6 +250,7 @@
 				9B00000C2C39000100A00001 /* ScreenCapturer.swift */,
 				9B00000B2C39000100A00001 /* ScreenshotGeometry.swift */,
 				9B0000062C39000100A00001 /* ImageEditorWindowController.swift */,
+				9B0000112C39000100A00001 /* QRCodeReader.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -273,6 +280,7 @@
 				9B0000072C39000100A00001 /* AnnotationCanvasView.swift */,
 				9B00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift */,
 				9B0000082C39000100A00001 /* ImageEditorView.swift */,
+				9B0000122C39000100A00001 /* QRCodeResultSheet.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -292,6 +300,7 @@
 				F20000042C39000100A00001 /* UpdateManagerTests.swift */,
 				F30000042C39000100A00001 /* AutoHideControllerTests.swift */,
 				9B0000092C39000100A00001 /* AnnotationTests.swift */,
+				9B0000132C39000100A00001 /* QRCodeReaderTests.swift */,
 				9B00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift */,
 				9B0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift */,
 				9B00000F2C39000100A00001 /* ScreenshotGeometryTests.swift */,
@@ -448,9 +457,11 @@
 				9A00000C2C39000100A00001 /* ScreenCapturer.swift in Sources */,
 				9A00000B2C39000100A00001 /* ScreenshotGeometry.swift in Sources */,
 				9A0000062C39000100A00001 /* ImageEditorWindowController.swift in Sources */,
+				9A0000112C39000100A00001 /* QRCodeReader.swift in Sources */,
 				9A0000072C39000100A00001 /* AnnotationCanvasView.swift in Sources */,
 				9A00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift in Sources */,
 				9A0000082C39000100A00001 /* ImageEditorView.swift in Sources */,
+				9A0000122C39000100A00001 /* QRCodeResultSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -470,6 +481,7 @@
 				F20000032C39000100A00001 /* UpdateManagerTests.swift in Sources */,
 				F30000032C39000100A00001 /* AutoHideControllerTests.swift in Sources */,
 				9A0000092C39000100A00001 /* AnnotationTests.swift in Sources */,
+				9A0000132C39000100A00001 /* QRCodeReaderTests.swift in Sources */,
 				9A00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift in Sources */,
 				9A0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift in Sources */,
 				9A00000F2C39000100A00001 /* ScreenshotGeometryTests.swift in Sources */,

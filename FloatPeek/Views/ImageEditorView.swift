@@ -7,6 +7,10 @@ struct ImageEditorView: View {
     let onSave: () -> Void
     let onClose: () -> Void
 
+    @State private var isQRSheetPresented = false
+    /// nil は未読み取り。画像は編集中に変わらないので、結果を覚えて2回目は読み直さない
+    @State private var qrScanState: QRScanState?
+
     var body: some View {
         VStack(spacing: 0) {
             toolbar
@@ -47,6 +51,36 @@ struct ImageEditorView: View {
             bottomBar
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
+        }
+        .sheet(isPresented: $isQRSheetPresented) {
+            QRCodeResultSheet(state: qrScanState ?? .scanning) {
+                isQRSheetPresented = false
+            }
+        }
+    }
+
+    /// ダイアログを開き、まだ読んでいなければ元画像（注釈なし）から QR コードを読み取る
+    private func readQRCode() {
+        // ほかの操作と同じく、「もう一度 Esc で破棄」の待ち状態を解除する
+        document.disarmDiscard()
+        isQRSheetPresented = true
+        guard qrScanState == nil || qrScanState == .failed else {
+            return
+        }
+
+        qrScanState = .scanning
+        let image = document.image
+        Task {
+            let state = await Task.detached(priority: .userInitiated) { () -> QRScanState in
+                do {
+                    let payloads = try QRCodeReader.decode(image)
+                    return payloads.isEmpty ? .notFound : .found(payloads.joined(separator: "\n\n"))
+                } catch {
+                    NSLog("FloatPeek: failed to read QR codes. %@", String(describing: error))
+                    return .failed
+                }
+            }.value
+            qrScanState = state
         }
     }
 
@@ -89,6 +123,17 @@ struct ImageEditorView: View {
             .help(localized("Line Width"))
 
             Spacer(minLength: 0)
+
+            Button {
+                readQRCode()
+            } label: {
+                Image(systemName: "qrcode.viewfinder")
+            }
+            .help(localized("Read QR Code"))
+            .accessibilityLabel(localized("Read QR Code"))
+
+            Divider()
+                .frame(height: 20)
 
             Button {
                 document.undo()
