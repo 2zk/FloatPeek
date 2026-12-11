@@ -88,6 +88,22 @@ final class AnnotationDocumentTests: XCTestCase {
         XCTAssertFalse(document.removeSelected())
     }
 
+    func testHandleDragIsUndoneAsOneChange() {
+        let document = makeDocument()
+        let rectangle = makeRectangle()
+        document.add(rectangle)
+
+        document.beginChange()
+        document.update(rectangle.id) { $0 = $0.movingHandle(.end, to: CGPoint(x: 80, y: 80)) }
+        document.update(rectangle.id) { $0 = $0.movingHandle(.end, to: CGPoint(x: 90, y: 95)) }
+        document.endChange()
+
+        XCTAssertEqual(document.annotations.first?.end, CGPoint(x: 90, y: 95))
+        XCTAssertEqual(document.annotations.first?.start, CGPoint(x: 10, y: 20))
+        document.undo()
+        XCTAssertEqual(document.annotations.first?.end, CGPoint(x: 60, y: 70))
+    }
+
     private func makeDocument() -> AnnotationDocument {
         AnnotationDocument(
             sourceURL: URL(fileURLWithPath: "/tmp/sample.png"),
@@ -324,6 +340,84 @@ final class AnnotationGeometryTests: XCTestCase {
         XCTAssertEqual(AnnotationMetrics.pixelsPerPoint(dpi: 72), 1)
         XCTAssertEqual(AnnotationMetrics.pixelsPerPoint(dpi: nil), 1)
         XCTAssertEqual(AnnotationMetrics(imageSize: CGSize(width: 10, height: 10), pixelsPerPoint: 0.5).pixelsPerPoint, 1)
+    }
+
+    // MARK: - ハンドル
+
+    func testArrowHandlesMoveEachEndOnly() {
+        let arrow = Annotation(kind: .arrow, start: CGPoint(x: 10, y: 10), end: CGPoint(x: 200, y: 100), color: .red, strokeWidth: .medium)
+
+        XCTAssertEqual(AnnotationGeometry.handle(at: CGPoint(x: 198, y: 103), of: arrow, metrics: metrics, radius: 8), .end)
+        XCTAssertEqual(AnnotationGeometry.handle(at: CGPoint(x: 12, y: 9), of: arrow, metrics: metrics, radius: 8), .start)
+        XCTAssertNil(AnnotationGeometry.handle(at: CGPoint(x: 105, y: 55), of: arrow, metrics: metrics, radius: 8))
+
+        let moved = arrow.movingHandle(.end, to: CGPoint(x: 300, y: 50))
+        XCTAssertEqual(moved.start, CGPoint(x: 10, y: 10))
+        XCTAssertEqual(moved.end, CGPoint(x: 300, y: 50))
+    }
+
+    func testCalloutTailTipCanBeMovedWithoutMovingBody() {
+        let callout = Annotation(
+            kind: .callout,
+            start: CGPoint(x: 50, y: 50),
+            end: CGPoint(x: 250, y: 250),
+            color: .red,
+            strokeWidth: .medium,
+            text: "Here"
+        )
+        let body = AnnotationLayout.callout(for: callout, metrics: metrics).body
+
+        XCTAssertEqual(AnnotationGeometry.handle(at: CGPoint(x: 52, y: 48), of: callout, metrics: metrics, radius: 8), .start)
+
+        let moved = callout.movingHandle(.start, to: CGPoint(x: 350, y: 60))
+        let layout = AnnotationLayout.callout(for: moved, metrics: metrics)
+        XCTAssertEqual(layout.tailTip, CGPoint(x: 350, y: 60))
+        XCTAssertEqual(layout.body, body)
+    }
+
+    func testTaillessCalloutOffersHandleOnBodyBottomToPullOutTail() {
+        let point = CGPoint(x: 200, y: 200)
+        let callout = Annotation(kind: .callout, start: point, end: point, color: .red, strokeWidth: .medium, text: "Hi")
+        let body = AnnotationLayout.callout(for: callout, metrics: metrics).body
+
+        let handles = AnnotationGeometry.handles(for: callout, metrics: metrics)
+        XCTAssertEqual(handles.count, 1)
+        XCTAssertEqual(handles.first?.point, CGPoint(x: body.midX, y: body.maxY))
+
+        let pulled = callout.movingHandle(.start, to: CGPoint(x: 200, y: 360))
+        XCTAssertEqual(AnnotationLayout.callout(for: pulled, metrics: metrics).tailTip, CGPoint(x: 200, y: 360))
+    }
+
+    func testRectangleCornersMoveOnlyTheirOwnEdges() {
+        let rectangle = Annotation(kind: .rectangle, start: CGPoint(x: 10, y: 20), end: CGPoint(x: 110, y: 120), color: .red, strokeWidth: .medium)
+
+        XCTAssertEqual(AnnotationGeometry.handles(for: rectangle, metrics: metrics).count, 4)
+        XCTAssertEqual(AnnotationGeometry.handle(at: CGPoint(x: 110, y: 20), of: rectangle, metrics: metrics, radius: 8), .endXStartY)
+        XCTAssertEqual(AnnotationGeometry.handle(at: CGPoint(x: 10, y: 120), of: rectangle, metrics: metrics, radius: 8), .startXEndY)
+
+        // 右上の角を動かすと、左辺と下辺はそのまま
+        let topRight = rectangle.movingHandle(.endXStartY, to: CGPoint(x: 150, y: 5))
+        XCTAssertEqual(AnnotationGeometry.rect(from: topRight.start, to: topRight.end), CGRect(x: 10, y: 5, width: 140, height: 115))
+
+        // 左下の角を動かすと、右辺と上辺はそのまま
+        let bottomLeft = rectangle.movingHandle(.startXEndY, to: CGPoint(x: 0, y: 200))
+        XCTAssertEqual(AnnotationGeometry.rect(from: bottomLeft.start, to: bottomLeft.end), CGRect(x: 0, y: 20, width: 110, height: 180))
+    }
+
+    func testReversedRectangleCornerFollowsPointer() {
+        // 右下から左上へ描いた四角でも、つかんだ角が指の位置へ動く
+        let rectangle = Annotation(kind: .rectangle, start: CGPoint(x: 110, y: 120), end: CGPoint(x: 10, y: 20), color: .red, strokeWidth: .medium)
+        let handle = AnnotationGeometry.handle(at: CGPoint(x: 10, y: 120), of: rectangle, metrics: metrics, radius: 8)
+
+        XCTAssertNotNil(handle)
+        let moved = rectangle.movingHandle(handle!, to: CGPoint(x: 0, y: 150))
+        XCTAssertEqual(AnnotationGeometry.rect(from: moved.start, to: moved.end), CGRect(x: 0, y: 20, width: 110, height: 130))
+    }
+
+    func testTextHasNoHandles() {
+        let text = Annotation(kind: .text, start: CGPoint(x: 10, y: 10), end: CGPoint(x: 10, y: 10), color: .red, strokeWidth: .medium, text: "Hi")
+
+        XCTAssertTrue(AnnotationGeometry.handles(for: text, metrics: metrics).isEmpty)
     }
 
     func testShortcutKeys() {

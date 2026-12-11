@@ -50,10 +50,13 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
     static let dragThreshold: CGFloat = 3
     /// 注釈をつかむときの当たり判定の余裕（画面上のポイント）
     static let hitTolerance: CGFloat = 6
+    /// 先端や角のハンドルをつかむときの当たり判定の半径（画面上のポイント）
+    static let handleHitRadius: CGFloat = 8
 
     private enum Interaction {
         case none
         case moving(Annotation.ID, lastPoint: CGPoint)
+        case adjusting(Annotation.ID, AnnotationHandle)
         case pendingCreation(start: CGPoint, viewStart: CGPoint)
         case creating(Annotation.ID)
     }
@@ -119,6 +122,19 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
 
     override func resetCursorRects() {
         addCursorRect(imageRect, cursor: document.tool == .select ? .arrow : .crosshair)
+
+        // 選択中の注釈のハンドルでは、つかめることが分かるカーソルにする
+        guard let selected = document.selectedAnnotation else {
+            return
+        }
+        let radius = Self.handleHitRadius
+        for (_, point) in AnnotationGeometry.handles(for: selected, metrics: document.metrics) {
+            let center = viewRect(fromImage: CGRect(origin: point, size: .zero)).origin
+            addCursorRect(
+                CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2),
+                cursor: .pointingHand
+            )
+        }
     }
 
     // MARK: - 座標変換
@@ -195,15 +211,21 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
             hidingTextOf: document.editingTextID,
             in: context
         )
+        context.restoreGState()
+
+        // 画像の端にある角や先端のハンドルも見えるよう、選択表示は切り取らずに描く
         if let selected = document.selectedAnnotation {
+            context.saveGState()
+            context.translateBy(x: rect.minX, y: rect.minY)
+            context.scaleBy(x: viewScale, y: viewScale)
             AnnotationRenderer.drawSelection(
                 of: selected,
                 metrics: document.metrics,
                 viewScale: viewScale,
                 in: context
             )
+            context.restoreGState()
         }
-        context.restoreGState()
     }
 
     // MARK: - マウス操作
@@ -224,6 +246,19 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
         if event.clickCount == 2, let hit, hit.kind.hasText {
             document.selectedID = hit.id
             beginTextEditing(hit.id, isNew: false)
+            return
+        }
+
+        // 選択中の注釈の先端や角をつかんだ場合は、その点だけを動かす
+        if let selected = document.selectedAnnotation,
+           let handle = AnnotationGeometry.handle(
+            at: point,
+            of: selected,
+            metrics: document.metrics,
+            radius: Self.handleHitRadius / viewScale
+           ) {
+            document.beginChange()
+            interaction = .adjusting(selected.id, handle)
             return
         }
 
@@ -262,6 +297,9 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
             let delta = CGVector(dx: point.x - lastPoint.x, dy: point.y - lastPoint.y)
             document.update(id) { $0 = $0.translated(by: delta) }
             interaction = .moving(id, lastPoint: point)
+        case let .adjusting(id, handle):
+            let point = imagePoint(fromView: viewPoint, clamped: true)
+            document.update(id) { $0 = $0.movingHandle(handle, to: point) }
         case let .pendingCreation(start, viewStart):
             guard hypot(viewPoint.x - viewStart.x, viewPoint.y - viewStart.y) >= Self.dragThreshold,
                   let kind = document.tool.annotationKind else {
@@ -284,7 +322,7 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
         switch currentInteraction {
         case .none:
             return
-        case .moving:
+        case .moving, .adjusting:
             document.endChange()
         case let .pendingCreation(start, _):
             // 吹き出しはクリックだけでも、しっぽなしで置けるようにする

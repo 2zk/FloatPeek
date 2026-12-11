@@ -320,6 +320,81 @@ enum AnnotationGeometry {
     }
 }
 
+/// 選択中の注釈で、ドラッグして位置を変えられる点
+enum AnnotationHandle: Equatable {
+    /// 矢印の根元、吹き出しのしっぽの先、四角の `start` 側の角
+    case start
+    /// 矢印の先端、四角の `end` 側の角
+    case end
+    /// 四角の残りの角（x は `start`、y は `end`）
+    case startXEndY
+    /// 四角の残りの角（x は `end`、y は `start`）
+    case endXStartY
+}
+
+extension AnnotationGeometry {
+    /// 注釈に表示するハンドルと、その位置（画像座標）
+    static func handles(
+        for annotation: Annotation,
+        metrics: AnnotationMetrics
+    ) -> [(handle: AnnotationHandle, point: CGPoint)] {
+        switch annotation.kind {
+        case .arrow:
+            return [(.start, annotation.start), (.end, annotation.end)]
+        case .callout:
+            // しっぽがない吹き出しでは、本体の下辺中央からしっぽを引き出せるようにする
+            let layout = AnnotationLayout.callout(for: annotation, metrics: metrics)
+            let point = layout.tailTip ?? CGPoint(x: layout.body.midX, y: layout.body.maxY)
+            return [(.start, point)]
+        case .rectangle:
+            let start = annotation.start
+            let end = annotation.end
+            return [
+                (.start, start),
+                (.endXStartY, CGPoint(x: end.x, y: start.y)),
+                (.end, end),
+                (.startXEndY, CGPoint(x: start.x, y: end.y))
+            ]
+        case .text:
+            return []
+        }
+    }
+
+    /// 指定した点に最も近いハンドルを返す。radius より遠ければ nil
+    static func handle(
+        at point: CGPoint,
+        of annotation: Annotation,
+        metrics: AnnotationMetrics,
+        radius: CGFloat
+    ) -> AnnotationHandle? {
+        handles(for: annotation, metrics: metrics)
+            .map { (handle: $0.handle, distance: hypot(point.x - $0.point.x, point.y - $0.point.y)) }
+            .filter { $0.distance <= radius }
+            .min { $0.distance < $1.distance }?
+            .handle
+    }
+}
+
+extension Annotation {
+    /// ハンドルを指定した位置へ動かした注釈を返す
+    func movingHandle(_ handle: AnnotationHandle, to point: CGPoint) -> Annotation {
+        var copy = self
+        switch handle {
+        case .start:
+            copy.start = point
+        case .end:
+            copy.end = point
+        case .startXEndY:
+            copy.start.x = point.x
+            copy.end.y = point.y
+        case .endXStartY:
+            copy.end.x = point.x
+            copy.start.y = point.y
+        }
+        return copy
+    }
+}
+
 extension CGRect {
     var center: CGPoint {
         CGPoint(x: midX, y: midY)

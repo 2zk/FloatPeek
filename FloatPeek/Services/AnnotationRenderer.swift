@@ -143,6 +143,30 @@ enum AnnotationRenderer {
         context.setLineDash(phase: 0, lengths: [5 / viewScale, 3 / viewScale])
         context.stroke(rect)
         context.restoreGState()
+
+        drawHandles(of: annotation, metrics: metrics, viewScale: viewScale, in: context)
+    }
+
+    /// 選択中の注釈の先端や角に、ドラッグできることを示す丸を描く（画面表示のみ）
+    static let handleRadius: CGFloat = 5
+
+    private static func drawHandles(
+        of annotation: Annotation,
+        metrics: AnnotationMetrics,
+        viewScale: CGFloat,
+        in context: CGContext
+    ) {
+        let radius = handleRadius / viewScale
+        context.saveGState()
+        context.setLineWidth(1.5 / viewScale)
+        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.setStrokeColor(CGColor(srgbRed: 0.1, green: 0.5, blue: 1, alpha: 1))
+        for (_, point) in AnnotationGeometry.handles(for: annotation, metrics: metrics) {
+            let rect = CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
+            context.fillEllipse(in: rect)
+            context.strokeEllipse(in: rect)
+        }
+        context.restoreGState()
     }
 
     private static func drawImage(_ image: CGImage, size: CGSize, in context: CGContext) {
