@@ -318,7 +318,6 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
         window.collectionBehavior.insert(.fullScreenAuxiliary)
         window.contentMinSize = Self.minimumSize
         window.delegate = self
-        PoCBranding.apply(to: window)
         return window
     }
 

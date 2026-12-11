@@ -81,9 +81,7 @@ final class SparkleUpdateDriver: UpdateDriving {
             userDriverDelegate: nil
         )
 
-        // PoC 版は main 版の更新で置き換わらないよう、更新確認を開始しない
         if !AppEnvironment.isRunningTests,
-           !PoCBranding.isEnabled,
            Self.hasValidConfiguration(bundle: bundle) {
             updaterController.startUpdater()
         }

@@ -12,7 +12,7 @@ struct FloatPeekApp: App {
     @StateObject private var updateManager = UpdateManager()
 
     var body: some Scene {
-        Window(PoCBranding.isEnabled ? PoCBranding.appName : "FloatPeek", id: "main") {
+        Window("FloatPeek", id: "main") {
             ContentView()
                 .frame(minWidth: WindowManager.defaultWindowSize.width, minHeight: 480)
                 .environmentObject(localization)

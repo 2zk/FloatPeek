@@ -170,7 +170,6 @@
 "Not allowed. FloatPeek cannot capture the screen." = "許可されていません。画面を撮影できません。";
 "Allow…" = "許可…";
 "You may need to restart FloatPeek after allowing." = "許可したあと、FloatPeek の再起動が必要な場合があります。";
-"Update checks are disabled in this PoC build." = "この PoC 版ではアップデートの確認を止めています。";
 "The selected folder is shown in the list." = "選択したフォルダが一覧に表示されます。";
 "Remove %@" = "「%@」を削除";
 "Settings sections" = "設定の項目";

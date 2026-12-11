@@ -740,13 +740,6 @@ private struct UpdateSettingsSection: View {
             Text(localization.localized("Updates"))
                 .font(.headline)
 
-            if PoCBranding.isEnabled {
-                // PoC 版は main 版の更新で置き換わらないよう、更新の確認を止めている
-                Text(localization.localized("Update checks are disabled in this PoC build."))
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-
             HStack(spacing: 8) {
                 Toggle(
                     localization.localized("Automatically check for updates"),
@@ -768,7 +761,6 @@ private struct UpdateSettingsSection: View {
 
                 Spacer(minLength: 0)
             }
-            .disabled(PoCBranding.isEnabled)
 
             Button(localization.localized("Check Now")) {
                 updateManager.checkForUpdates()

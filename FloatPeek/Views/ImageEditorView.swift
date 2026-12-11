@@ -9,8 +9,6 @@ struct ImageEditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PoCBadgeBar()
-
             toolbar
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -198,7 +196,7 @@ struct ImageEditorView: View {
                 Text("\(localized("Copy & Close"))  ⌘↩")
             }
             .buttonStyle(.borderedProminent)
-            .tint(PoCBranding.isEnabled ? PoCBranding.tint : .accentColor)
+            .tint(.accentColor)
             .fixedSize()
         }
     }

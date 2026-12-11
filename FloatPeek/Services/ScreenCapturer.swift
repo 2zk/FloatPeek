@@ -63,7 +63,7 @@ struct ScreenCapturer: ScreenCapturing {
         }
 
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        // FloatPeek 自身の一覧・エディタ・設定のウィンドウは写さない。PoC 版と区別できるようバンドル ID ではなくプロセスで判定する
+        // FloatPeek 自身の一覧・エディタ・設定のウィンドウは写さない。バンドル ID ではなくプロセスで判定する
         let processID = ProcessInfo.processInfo.processIdentifier
         let ownApplications = content.applications.filter { $0.processID == processID }
         var capturedScreens: [CapturedScreen] = []

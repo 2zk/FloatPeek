@@ -13,8 +13,6 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PoCBadgeBar()
-
             HeaderView(
                 tabs: tabManager.tabs,
                 selectedTabID: tabManager.selectedTabID,

@@ -124,8 +124,7 @@ struct AppSettings {
     private static let displayedFileExtensionsMigrationVersion = 1
 
     static let defaultShortcut = KeyboardShortcut(
-        // PoC 版は main 版と同時に起動できるよう、既定のキーを変える
-        keyCode: UInt32(PoCBranding.isEnabled ? PoCBranding.defaultShortcutKeyCode : kVK_ANSI_1),
+        keyCode: UInt32(kVK_ANSI_1),
         carbonModifiers: UInt32(cmdKey | shiftKey)
     )
 

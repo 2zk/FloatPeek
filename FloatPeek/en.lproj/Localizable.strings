@@ -170,7 +170,6 @@
 "Not allowed. FloatPeek cannot capture the screen." = "Not allowed. FloatPeek cannot capture the screen.";
 "Allow…" = "Allow…";
 "You may need to restart FloatPeek after allowing." = "You may need to restart FloatPeek after allowing.";
-"Update checks are disabled in this PoC build." = "Update checks are disabled in this PoC build.";
 "The selected folder is shown in the list." = "The selected folder is shown in the list.";
 "Remove %@" = "Remove %@";
 "Settings sections" = "Settings sections";

@@ -364,7 +364,7 @@ Command + Shift + 1
 - `UnregisterEventHotKey`
 - `InstallEventHandler`
 
-初期値は `Command + Shift + 1`。PoC 版（`PoCBranding.isEnabled` が true のビルド）だけは、main 版と同時に起動しても衝突しないよう `Command + Shift + 2` にする。
+初期値は `Command + Shift + 1`。
 
 種類（`HotKeyAction`）:
 
@@ -646,7 +646,6 @@ Screenshot:
 
 Updates:
 
-- PoC 版（`PoCBranding.isEnabled` が true のビルド）だけ、更新確認を止めている旨の注記と、操作の無効化
 - `Automatically check for updates` と確認頻度
 - `Check Now`
 - 最終確認日時
