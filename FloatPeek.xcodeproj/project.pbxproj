@@ -46,6 +46,7 @@
 		95B574742C39000100A00001 /* FileItemTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B574692C39000100A00001 /* FileItemTile.swift */; };
 		95B574752C39000100A00001 /* StateMessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B5746A2C39000100A00001 /* StateMessageView.swift */; };
 		95B5748D2C39000100A00001 /* KeyboardEventBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B5748E2C39000100A00001 /* KeyboardEventBridge.swift */; };
+		95B574F12C39000100A00001 /* SettingsPaneKeyBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B574F22C39000100A00001 /* SettingsPaneKeyBridge.swift */; };
 		95B5747F2C39000100A00001 /* FileItemLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B5747E2C39000100A00001 /* FileItemLoaderTests.swift */; };
 		95B574A12C39000100A00001 /* FolderMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B574A02C39000100A00001 /* FolderMonitor.swift */; };
 		95B574A32C39000100A00001 /* FolderMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B574A22C39000100A00001 /* FolderMonitorTests.swift */; };
@@ -124,6 +125,7 @@
 		95B574692C39000100A00001 /* FileItemTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileItemTile.swift; sourceTree = "<group>"; };
 		95B5746A2C39000100A00001 /* StateMessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateMessageView.swift; sourceTree = "<group>"; };
 		95B5748E2C39000100A00001 /* KeyboardEventBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardEventBridge.swift; sourceTree = "<group>"; };
+		95B574F22C39000100A00001 /* SettingsPaneKeyBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPaneKeyBridge.swift; sourceTree = "<group>"; };
 		95B5747E2C39000100A00001 /* FileItemLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileItemLoaderTests.swift; sourceTree = "<group>"; };
 		95B574A02C39000100A00001 /* FolderMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderMonitor.swift; sourceTree = "<group>"; };
 		95B574A22C39000100A00001 /* FolderMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderMonitorTests.swift; sourceTree = "<group>"; };
@@ -266,6 +268,7 @@
 				95B574692C39000100A00001 /* FileItemTile.swift */,
 				95B5746A2C39000100A00001 /* StateMessageView.swift */,
 				95B5748E2C39000100A00001 /* KeyboardEventBridge.swift */,
+				95B574F22C39000100A00001 /* SettingsPaneKeyBridge.swift */,
 				95B574962C39000100A00001 /* WindowAccessor.swift */,
 				95B574992C39000100A00001 /* SettingsView.swift */,
 				95B5749A2C39000100A00001 /* ShortcutRecorderView.swift */,
@@ -433,6 +436,7 @@
 				95B574742C39000100A00001 /* FileItemTile.swift in Sources */,
 				95B574752C39000100A00001 /* StateMessageView.swift in Sources */,
 				95B5748D2C39000100A00001 /* KeyboardEventBridge.swift in Sources */,
+				95B574F12C39000100A00001 /* SettingsPaneKeyBridge.swift in Sources */,
 				95B574932C39000100A00001 /* WindowAccessor.swift in Sources */,
 				95B574972C39000100A00001 /* SettingsView.swift in Sources */,
 				95B574982C39000100A00001 /* ShortcutRecorderView.swift in Sources */,

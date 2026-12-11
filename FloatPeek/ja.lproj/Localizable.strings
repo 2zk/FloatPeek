@@ -174,3 +174,13 @@
 "The selected folder is shown in the list." = "選択したフォルダが一覧に表示されます。";
 "Remove %@" = "「%@」を削除";
 "Settings sections" = "設定の項目";
+
+/* 設定：画像のダブルクリック */
+"Double-Click on Images" = "画像をダブルクリックしたとき";
+"Open in Preview" = "プレビューで開く";
+"Edit in FloatPeek" = "FloatPeek で編集";
+"Other files open in their default app." = "画像以外のファイルは既定のアプリで開きます。";
+"Set the capture shortcut in the General tab." = "撮影のショートカットは「一般」タブで設定します。";
+
+/* 注釈エディタ：保存形式 */
+"File format for Save Copy" = "別名で保存するときの形式";

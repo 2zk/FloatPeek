@@ -92,7 +92,7 @@ final class FileDragInteractionNSView: NSView, NSDraggingSource {
         // 長押し後に離した場合の clickCount は 0 になるため、2回目以外は選択として扱う
         switch event.clickCount {
         case 2:
-            onAction?(.open)
+            onAction?(.doubleClick)
         case 3...:
             // 3回目以降のクリックで同じファイルを重ねて開かない
             break
@@ -187,7 +187,7 @@ final class FileDragInteractionNSView: NSView, NSDraggingSource {
 
     private static func menuTitle(for action: FileAction) -> String {
         switch action {
-        case .open:
+        case .open, .doubleClick:
             localized("Open")
         case .preview:
             localized("Quick Look")

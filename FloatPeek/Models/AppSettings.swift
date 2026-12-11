@@ -29,6 +29,25 @@ struct QuickLookBackgroundColor: Equatable {
     }
 }
 
+/// 一覧で編集できる画像をダブルクリックしたときの動作。PDF などの編集対象外のファイルは常に既定のアプリで開く
+enum ImageDoubleClickAction: String, CaseIterable, Identifiable {
+    case openInPreview
+    case editInFloatPeek
+
+    var id: Self {
+        self
+    }
+
+    var titleKey: String {
+        switch self {
+        case .openInPreview:
+            return "Open in Preview"
+        case .editInFloatPeek:
+            return "Edit in FloatPeek"
+        }
+    }
+}
+
 struct AppSettings {
     static let selectedFolderPathKey = "selectedFolderPath"
     static let shortcutKeyCodeKey = "shortcutKeyCode"
@@ -51,6 +70,9 @@ struct AppSettings {
     static let screenshotFileFormatKey = "screenshotFileFormat"
     static let screenshotFileNameTemplateKey = "screenshotFileNameTemplate"
     static let openEditorAfterScreenshotKey = "openEditorAfterScreenshot"
+    static let imageDoubleClickActionKey = "imageDoubleClickAction"
+    /// 以前と同じく、ダブルクリックではアプリで開くのを既定にする
+    static let defaultImageDoubleClickAction: ImageDoubleClickAction = .openInPreview
     /// 撮って貼るまでの手数を減らすため、コピーとエディタで開くのは既定で ON にする
     static let defaultCopyScreenshotToClipboard = true
     static let defaultOpenEditorAfterScreenshot = true
@@ -169,6 +191,22 @@ struct AppSettings {
         from userDefaults: PreferencesStoring = AppEnvironment.preferences
     ) -> Bool {
         userDefaults.object(forKey: openEditorAfterScreenshotKey) as? Bool ?? defaultOpenEditorAfterScreenshot
+    }
+
+    /// 保存されていない値や知らない値は既定の動作として読む
+    static func loadImageDoubleClickAction(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> ImageDoubleClickAction {
+        userDefaults.string(forKey: imageDoubleClickActionKey)
+            .flatMap(ImageDoubleClickAction.init(rawValue:))
+            ?? defaultImageDoubleClickAction
+    }
+
+    static func saveImageDoubleClickAction(
+        _ action: ImageDoubleClickAction,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(action.rawValue, forKey: imageDoubleClickActionKey)
     }
 
     static func saveOpenEditorAfterScreenshot(
@@ -328,6 +366,7 @@ struct AppSettings {
 
     static let annotationColorKey = "annotationColor"
     static let annotationStrokeWidthKey = "annotationStrokeWidth"
+    static let annotationSaveFormatKey = "annotationSaveFormat"
 
     /// 前回使った注釈の色。保存されていないか知らない値なら赤
     static func loadAnnotationColor(
@@ -357,5 +396,20 @@ struct AppSettings {
         to userDefaults: PreferencesStoring = AppEnvironment.preferences
     ) {
         userDefaults.set(strokeWidth.rawValue, forKey: annotationStrokeWidthKey)
+    }
+
+    /// 前回選んだ別名保存の形式。保存されていないか知らない値なら PNG
+    static func loadAnnotationSaveFormat(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> ScreenshotFileFormat {
+        userDefaults.string(forKey: annotationSaveFormatKey)
+            .flatMap(ScreenshotFileFormat.init(rawValue:)) ?? .png
+    }
+
+    static func saveAnnotationSaveFormat(
+        _ format: ScreenshotFileFormat,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(format.rawValue, forKey: annotationSaveFormatKey)
     }
 }

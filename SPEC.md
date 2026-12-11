@@ -8,7 +8,9 @@
 
 FloatPeek は、登録したフォルダ内の対応ファイルを小さなフローティングウィンドウで表示する macOS アプリである。グローバルショートカットで素早く表示・非表示を切り替え、画像、PDF、一般文書の確認、プレビュー、コピー、外部アプリへの受け渡しを行う。
 
-Finder の代替ではなく、スクリーンショットなど頻繁に参照するファイルへ素早くアクセスするための専用ビューアとして実装する。
+あわせて、範囲指定スクリーンショットと画像注釈エディタを備える。撮影した画像の一部を四角・矢印・テキスト・吹き出しなどで強調し、コピーしてチャットや AI ツールへ貼り付けるまでを、Mac 標準の「プレビュー」より少ない手数で行えるようにする。
+
+Finder の代替ではなく、スクリーンショットなど頻繁に参照するファイルへ素早くアクセスし、手早く共有するための専用ツールとして実装する。
 
 ## 1.2 設計目標
 
@@ -16,6 +18,7 @@ Finder の代替ではなく、スクリーンショットなど頻繁に参照�
 - 複数のフォルダを少ない操作で切り替えられる
 - 数百件程度のファイルを UI をブロックせず表示できる
 - キーボードだけでも選択、プレビュー、コピー、整理を行える
+- 撮影から注釈、コピーまでを少ない操作で終えられる
 - ウィンドウの位置とサイズを維持できる
 - macOS 標準 API を優先し、外部依存を増やさない
 
@@ -28,15 +31,15 @@ Finder の代替ではなく、スクリーンショットなど頻繁に参照�
 - 表示対象拡張子の選択と永続化
 - ファイル名、追加日、変更日によるソート
 - 単一選択、トグル選択、範囲選択
-- 既定アプリで開く、名前変更、Quick Look、コピー、パスコピー、Finder 表示
+- 既定アプリで開く（画像のダブルクリックはプレビューか注釈エディタを選択）、名前変更、Quick Look、コピー、パスコピー、Finder 表示
 - ゴミ箱への移動
 - 外部アプリへの単一・複数ファイルのドラッグ
 - 表示中フォルダの変更監視と自動再読み込み
 - グローバルショートカット
 - フローティングウィンドウとフレーム復元
 - 英語・日本語表示
-- 範囲指定スクリーンショット（PoC ブランチ）
-- 画像注釈エディタ（四角・塗りつぶし・矢印・テキスト・吹き出し・番号。PoC ブランチ）
+- 範囲指定スクリーンショット
+- 画像注釈エディタ（四角・塗りつぶし・矢印・テキスト・吹き出し・番号。PNG / JPEG で別名保存）
 
 現行スコープ外:
 
@@ -79,6 +82,8 @@ Finder の代替ではなく、スクリーンショットなど頻繁に参照�
 4. ウィンドウ表示中は選択中フォルダの監視を開始する。
 
 最後のウィンドウを閉じてもアプリは終了しない。クローズ操作と `Escape` はウィンドウを非表示にし、グローバルショートカットから再表示できる状態を維持する。
+
+システム設定の「終了して再度開く」など外部から終了を求められたときは、設定画面などのシートを閉じてから終了する（AppKit はシートを開いたウィンドウがあると終了を断るため）。保存していない設定の変更は破棄する。
 
 アプリを非表示にした場合は Quick Look を閉じ、フォルダ監視を停止する。
 
@@ -230,13 +235,20 @@ panel.allowsMultipleSelection = false
 
 ## 3.7 ファイルを開く
 
-タイルのダブルクリック、またはコンテキストメニューの `Open` で macOS の既定アプリを開く。
+コンテキストメニューの `Open` で macOS の既定アプリを開く。
 
 ```swift
 NSWorkspace.shared.open(fileURL)
 ```
 
 特定アプリを指定せず、利用者の既定アプリ設定を尊重する。
+
+タイルのダブルクリックは、編集できる画像（`FileItem.isEditableImage`）かどうかで動作を変える。
+
+| 対象 | 動作 |
+|---|---|
+| 編集できる画像 | General の `Double-Click on Images` に従い、プレビュー（`com.apple.Preview`）で開くか、FloatPeek の注釈エディタで開く。既定はプレビュー。プレビューが見つからなければ既定アプリで開く |
+| それ以外（PDF、SVG、文書など） | 既定アプリで開く |
 
 ### 3.7.1 ファイル名を変更する
 
@@ -352,7 +364,7 @@ Command + Shift + 1
 - `UnregisterEventHotKey`
 - `InstallEventHandler`
 
-PoC ブランチの初期値は `Command + Shift + 2`（main 版と同時に起動しても衝突しないため）。
+初期値は `Command + Shift + 1`。PoC 版（`PoCBranding.isEnabled` が true のビルド）だけは、main 版と同時に起動しても衝突しないよう `Command + Shift + 2` にする。
 
 種類（`HotKeyAction`）:
 
@@ -441,7 +453,7 @@ System Default では macOS の優先言語から英語または日本語を選�
 
 ## 3.16 範囲指定スクリーンショット
 
-設定画面の Screenshot タブで撮影ショートカットを登録すると使える（既定は未設定）。
+設定画面の General タブで撮影ショートカットを登録すると使える（既定は未設定）。
 
 1. ショートカットを押した瞬間に、全ディスプレイを ScreenCaptureKit（`SCScreenshotManager`）で撮影する。FloatPeek 自身のウィンドウ（メインウィンドウ、エディタ、設定画面）は写さない
 2. 撮影した静止画を各ディスプレイに全面表示し、ドラッグで範囲を選ばせる（`.screenSaver` レベルの非アクティブ化しない `NSPanel`）。カーソル位置に縦横の補助線、選択中は右下に画素数を表示する
@@ -465,7 +477,7 @@ System Default では macOS の優先言語から英語または日本語を選�
 
 保存に成功すると撮影音を鳴らし、保存先が一覧のフォルダタブにあればそのタブへ切り替えて保存したファイルを選択し、スクロールして見せる。保存に失敗したときは、設定にかかわらずクリップボードへコピーしてアラートで知らせる。
 
-画面収録の許可が必要。初回はシステムのダイアログだけを出し、2回目以降はシステム設定の画面収録を開くアラートを出す。設定画面の Screenshot タブにも許可の状態と `Allow…` を表示する。
+画面収録の許可が必要。初回はシステムのダイアログだけを出し、2回目以降はシステム設定の画面収録を開くアラートを出す。設定画面の Screenshot タブにも許可の状態と `Allow…` を表示する。許可したあとシステム設定の「終了して再度開く」で再起動する（設定画面を開いたままでも終了できる。3.1 参照）。ad-hoc 署名では許可がビルドごとの署名に結び付くため、アップデート後に許可をやり直す必要がある場合がある（10.3 参照）。
 
 範囲選択中は表示切り替えのショートカットを無視する。
 
@@ -476,6 +488,7 @@ System Default では macOS の優先言語から英語または日本語を選�
 起動:
 
 - 一覧で画像を1枚選んで `E`、または右クリックメニューの `Edit Image`
+- 画像のダブルクリック（General の `Double-Click on Images` が `Edit in FloatPeek` のとき。3.7 参照）
 - 範囲指定スクリーンショットの保存後（`Open in editor after capture` が ON のとき）
 - 対象は png / jpg / jpeg / heic / gif / tif / tiff / bmp / webp。PDF と SVG は対象外
 
@@ -498,6 +511,7 @@ System Default では macOS の優先言語から英語または日本語を選�
 | 番号 | `N` | クリックで 1, 2, 3… を置く。途中を消すと残りを振り直す |
 
 - 色 `1`〜`5`（赤・黄・青・緑・黒）、線の太さは細・中・太。線の色と太さは保存し、次に開いたときの初期値にする。ツールは毎回四角から始める
+- 選択中の注釈は `Delete` で削除する。`Command+Z` / `Command+Shift+Z` で取り消し・やり直し
 - 選択中の注釈には丸いハンドルが出て、四角・塗りつぶしは4隅、矢印は根元と先端、吹き出しはしっぽの先を動かせる
 - テキストと吹き出しは Return で確定、入力中の `Esc` は入力の取り消し（新規なら消し、再編集なら元の文字に戻す）
 - テキスト・吹き出し・番号は画像の外の余白をクリックしても作らない。画像の端からはみ出す分は内側へ寄せ、その位置を座標にも書き戻す
@@ -509,12 +523,13 @@ System Default では macOS の優先言語から英語または日本語を選�
 | --- | --- |
 | `Command+C` / `Copy Image` | 注釈入り画像を PNG と TIFF でクリップボードへコピー |
 | `Command+Return` / テンキー `Enter` / `Copy & Close` | コピーしてウィンドウを閉じる（日本語の変換中は変換の確定を優先） |
-| `Command+S` / `Save` | 保存モードに従って保存 |
+| `Command+S` / `Save Copy`（撮影直後は `Save`） | 保存モードに従って保存 |
+| 下部バーの `PNG` / `JPEG` | 別名保存の形式（`editedCopy` のときだけ表示） |
 
 保存モード（`ImageEditorSaveMode`）:
 
-- `editedCopy`（一覧から開いたとき）: 元画像と同じフォルダへ `元名-edited.png`（重複時は `-edited-2` …）として保存する。同じ編集中の2回目以降は、その編集で作ったファイルを上書きする。`-edited` の画像をもう一度編集しても `-edited-edited` にはしない
-- `overwriteSource`（撮影直後に開いたとき）: png と jpg/jpeg は元ファイルを同じ形式で上書きする。それ以外の形式は `editedCopy` と同じ扱い。撮影時にクリップボードへコピーした元画像がまだ残っていれば、保存時にクリップボードも注釈入りへ差し替える（塗りつぶしで隠す前の画像を貼らないため）。同じ名前のファイルが編集中でも、撮影直後は必ず読み直す
+- `editedCopy`（一覧から開いたとき）: 元画像と同じフォルダへ `元名-edited.png`（重複時は `-edited-2` …）として保存する。下部バーの `PNG` / `JPEG` で形式を選べ、JPEG は `元名-edited.jpg`（画質 0.9。透明な部分は白で塗る）になる。選んだ形式は保存し、次に開いたときの初期値にする（既定は PNG）。同じ編集中の2回目以降は、その編集で作った同じ形式のファイルを上書きする。形式を変えて保存したときは、前のファイルを残して新しいファイルを作る。`-edited` の画像をもう一度編集しても `-edited-edited` にはしない
+- `overwriteSource`（撮影直後に開いたとき）: png と jpg/jpeg は元ファイルを同じ形式で上書きする。形式の選択は出さない。それ以外の形式は `editedCopy` と同じ扱い。撮影時にクリップボードへコピーした元画像がまだ残っていれば、保存時にクリップボードも注釈入りへ差し替える（塗りつぶしで隠す前の画像を貼らないため）。同じ名前のファイルが編集中でも、撮影直後は必ず読み直す
 
 コピー・保存のどちらも元画像の DPI を書き込む。保存に失敗したときは保存先とエラー内容をシートで表示する。
 
@@ -527,7 +542,7 @@ System Default では macOS の優先言語から英語または日本語を選�
 
 VoiceOver: ツールと色のボタンに名前と選択状態、取り消し・やり直しに名前を付け、一時表示する案内を読み上げる。キャンバスは「注釈付きの画像」として読み上げる。
 
-下部の案内文は、未選択・描画中・文字入力中・注釈選択中などの状態に合わせて切り替える。
+下部の案内文は、未選択・描画中・文字入力中・注釈選択中などの状態に合わせて切り替える。ウィンドウ幅が足りないときは案内文だけを省略し、形式の選択とボタンは縮めない。
 
 # 4. UI 仕様
 
@@ -565,40 +580,50 @@ VoiceOver: ツールと色のボタンに名前と選択状態、取り消し・
 
 ## 4.3 設定画面
 
-メニューバーの `Settings…` または `Command+,` で表示する。サイズは 640 × 600pt。
+メニューバーの `Settings…` または `Command+,` で表示する。サイズは 640 × 670pt（Display タブでフォルダを2つ登録してもスクロールせずに収まる高さ）。
 
 画面は上から順に、タブバー、選択中タブの内容、Actions で構成する。
 
-- タブバーはアイコンとラベルを並べ、選択中のタブを強調する。`Command+1`〜`Command+5` でも切り替えられる。VoiceOver ではタブバーとして読み上げる
+- タブバーはアイコンとラベルを並べ、選択中のタブを強調する。`Command+1`〜`Command+4`、`Control+Tab`（次）、`Control+Shift+Tab`（前。端では反対側へ回る）でも切り替えられる。`Control+Tab` は文字入力欄にフォーカスがあっても効くが、ショートカットの記録中は記録欄へ渡す。VoiceOver ではタブバーとして読み上げる
 - 開くたびに General タブを表示する
 - 各グループの見出しは headline、説明は caption でそろえる
 - タブを切り替えても下書きは保持し、`Save` まで反映しない。切り替える前に入力中の欄を確定する
-- 通常の文字サイズでは各タブがスクロールせずに収まる。Folders タブは一覧だけを縦スクロールする
-- Folders 以外のタブは内容の幅を 460pt までに抑えて中央に置く
+- 各タブは内容を縦スクロールできる。通常の文字サイズでは各タブはスクロールせずに収まる（Display はフォルダ2つまで）。Display はフォルダが増えるとタブ全体をスクロールし、フォルダ一覧だけを入れ子でスクロールさせない
+- 内容の幅は 460pt までに抑えて中央に置く。Display はフォルダの行を並べるため 560pt までとする
 - Actions はタブの下部へ固定する
 
 タブ（表示順）:
 
 | タブ | アイコン | 内容 |
 |---|---|---|
-| General（一般） | `gearshape` | Language、Window |
-| Folders（フォルダ） | `folder` | フォルダ設定 |
-| Display（表示） | `photo.on.rectangle` | 画像表示、拡張子、Quick Look 背景色 |
-| Screenshot（スクリーンショット） | `camera.viewfinder` | スクリーンショット |
+| General（一般） | `gearshape` | Language、ショートカット、Window、画像のダブルクリック |
+| Display（表示） | `photo.on.rectangle` | 画像表示、拡張子、Quick Look 背景色、フォルダ設定 |
+| Screenshot（スクリーンショット） | `camera.viewfinder` | 画面収録の許可、保存先、ファイル形式、撮影後の動作 |
 | Updates（アップデート） | `arrow.triangle.2.circlepath` | アップデート、バージョン |
 
 ViewModel はシートを開いたときに1回だけ作り、再描画で作り直さない。
 
-ショートカットは機能ごとに置く。表示／非表示は General、スクリーンショットは Screenshot に置く。
+ショートカット（表示／非表示、スクリーンショット）はまとめて General に置く。保存に失敗したショートカットがあれば General タブを開く。
 
 General:
 
 - `Language`
 - `Show/Hide Shortcut`（記録欄と `Reset to Default`）
+- `Screenshot Shortcut`（記録欄と `Clear`。未設定なら設定を促す説明）
 - `Automatically hide when inactive`
 - 非表示までの秒数（数値入力とステッパー、1〜600秒。無効時は操作不可）
+- `Double-Click on Images`（`Open in Preview` / `Edit in FloatPeek` のラジオボタン。画像以外は既定アプリで開く旨の説明）
 
-Folders:
+Display:
+
+表示（先頭に置く）:
+
+- `Scale images and PDFs with window width`
+- 「画像・PDF」と「その他のファイル」に分けた4列の拡張子チェックボックス
+- 各グループの全拡張子を一括で選択・解除する操作
+- Quick Look の背景色
+
+フォルダ（表示の下に置く）:
 
 - 説明（選択したフォルダが一覧に表示される）と追加ボタン
 - ドラッグハンドル
@@ -610,17 +635,10 @@ Folders:
 
 一覧はフォルダの変更を監視して自動で読み込み直すため、再読み込みの操作は置かない。
 
-Display:
-
-- `Scale images and PDFs with window width`
-- 「画像・PDF」と「その他のファイル」に分けた4列の拡張子チェックボックス
-- 各グループの全拡張子を一括で選択・解除する操作
-- Quick Look の背景色
-
 Screenshot:
 
+- 撮影ショートカットは General で設定する旨の説明
 - `Screen Recording`（許可の状態。未許可なら `Allow…` と再起動の注記。アプリがアクティブになるたびに状態を更新する）
-- ショートカット（記録欄と `Clear`。未設定なら設定を促す説明）
 - 保存先フォルダ（`Choose Folder…` と `Reset to Default`。未設定時は「表示中のフォルダ（なければデスクトップ）」と表示し、実際のパスはポインタを乗せると出る。設定したフォルダが見つからなければ警告を出す）
 - ファイル形式
 - `File Name Format`（`Reset to Default`、使える置換文字の説明、例）
@@ -628,7 +646,7 @@ Screenshot:
 
 Updates:
 
-- PoC 版では更新確認を止めている旨の注記と、操作の無効化
+- PoC 版（`PoCBranding.isEnabled` が true のビルド）だけ、更新確認を止めている旨の注記と、操作の無効化
 - `Automatically check for updates` と確認頻度
 - `Check Now`
 - 最終確認日時
@@ -667,7 +685,7 @@ Actions:
 | 設定済み撮影ショートカット | 範囲指定スクリーンショット |
 | `E` | 単一選択の画像を注釈エディタで開く |
 | `Command+,` | 設定画面 |
-| `Control+Tab` | 次のフォルダ |
+| `Control+Tab` | 次のフォルダ（設定画面では次のタブ。4.3 参照） |
 | `Control+Shift+Tab` | 前のフォルダ |
 | `Space` | Quick Look 表示・非表示 |
 | `Escape` | ウィンドウを非表示 |
@@ -761,6 +779,8 @@ Carbon 用キーコードと修飾キーを保持し、表示名生成、`NSEven
 | `screenCapturePermissionRequested` | Bool | 画面収録の許可をシステムに一度求めたか |
 | `annotationColor` | Int | 注釈の線の色。未保存・不明な値は赤 |
 | `annotationStrokeWidth` | Int | 注釈の線の太さ。未保存・不明な値は中 |
+| `annotationSaveFormat` | String | 注釈エディタの別名保存の形式（`png` / `jpeg`）。未保存・不明な値は `png` |
+| `imageDoubleClickAction` | String | 画像のダブルクリック時の動作（`openInPreview` / `editInFloatPeek`）。未保存・不明な値は `openInPreview` |
 
 `displayedFileExtensions` の空配列は未保存と区別し、「すべて非選択」として復元する。未知の拡張子は読込時に対応集合との積集合から除外する。
 
@@ -786,7 +806,7 @@ Carbon 用キーコードと修飾キーを保持し、表示名生成、`NSEven
 
 | コンポーネント | 責務 |
 | --- | --- |
-| `FloatPeekApp` | Scene、環境オブジェクト、設定コマンド、起動時ショートカット登録 |
+| `FloatPeekApp` | Scene、環境オブジェクト、設定コマンド、起動時ショートカット登録、外部からの終了要求（シートを閉じてから終了） |
 | `ContentView` | メイン画面構成、キー操作、Quick Look 連携、設定画面生成 |
 | `HeaderView` | フォルダ切替、ソート選択 |
 | `FileGridView` | 列構成、タイル配置、主選択へのスクロール |
@@ -812,7 +832,7 @@ Carbon 用キーコードと修飾キーを保持し、表示名生成、`NSEven
 | `FileItemLoader` | 直下ファイル列挙、拡張子フィルタ、日付取得、ソート |
 | `FolderMonitor` | FSEvents、ルート監視、debounce |
 | `ThumbnailProvider` | 非同期サムネイル生成、システムアイコン取得、メモリキャッシュ |
-| `FileOpener` | 既定アプリで開く |
+| `FileOpener` | 既定アプリで開く、アプリを指定して開く（画像のダブルクリックでプレビュー） |
 | `FileActionManager` | コピー、パスコピー、Finder 表示、ゴミ箱 |
 | `HotKeyManager` | 種類ごとの Carbon ショートカット登録・復元、記録中の一時停止 |
 | `ScreenCapturer` | 画面収録の許可確認、自分のウィンドウを除いた全画面の撮影 |
@@ -825,12 +845,13 @@ Carbon 用キーコードと修飾キーを保持し、表示名生成、`NSEven
 | `FolderManager` | `NSOpenPanel` によるフォルダ選択 |
 | `AppCoordinator` | ウィンドウ可視性、設定表示、保存したファイルの選択依頼のイベント連携 |
 | `KeyboardEventBridge` | ローカルキーイベントの分類と通知 |
+| `SettingsPaneKeyBridge` | 設定画面の `Control+Tab` / `Control+Shift+Tab` によるタブ切り替え（記録中は記録欄へ渡す） |
 | `FileDragInteractionView` | クリック、ダブルクリック、右クリック、ドラッグ |
 | `ShortcutRecorderView` | ショートカット入力の AppKit ブリッジ、記録中の一時停止、VoiceOver 対応 |
 | `ImageEditorWindowController` | 注釈エディタのウィンドウ、保存モード、前後関係、閉じる前の確認 |
 | `AnnotationCanvasView` | 注釈のマウス・キー操作と文字入力 |
 | `AnnotationRenderer` | 画面表示と書き出しで共通の注釈描画 |
-| `AnnotatedImageExporter` | 注釈入り画像の生成、コピー、保存（DPI の維持） |
+| `AnnotatedImageExporter` | 注釈入り画像の生成、コピー、PNG / JPEG での保存（DPI の維持、JPEG の透明部分は白） |
 | `WindowAccessor` | SwiftUI から `NSWindow` を取得 |
 
 # 7. 状態遷移と非同期処理
@@ -946,6 +967,8 @@ Sandbox を有効化する場合は Security-Scoped Bookmark の設計と移行�
 
 Apple Developer Programには加入せず、v2.0.0以降の標準配布はXcodeのad-hoc署名を使用してApple公証を行わない。配布者の身元を証明する署名ではないため、初回起動時にmacOSの許可操作が必要になる。
 
+ad-hoc署名ではプライバシー許可（画面収録など）がビルドごとの署名に結び付くため、アップデートすると許可をやり直す必要がある場合がある。
+
 Hardened Runtimeは有効に保つ。ad-hoc署名ではアプリ本体とSparkle frameworkに共通のTeam IDを付与できないため、Release構成には`com.apple.security.cs.disable-library-validation` entitlementを付与し、Sparkleの動的読み込みを許可する。
 
 Sparkleの更新ZIP、appcast、リリースノートにはEdDSA署名を付け、展開・表示前に検証する。更新の真正性はSparkle EdDSAで担保し、秘密鍵はリポジトリへ保存せず安全にバックアップする。Developer IDによる鍵変更の代替経路がないため、EdDSA秘密鍵は原則として変更しない。
@@ -1008,16 +1031,16 @@ env DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 | `FileItemLoaderTests` | 拡張子フィルタ、ソート、アクセスエラー |
 | `FolderMonitorTests` | 変更通知、debounce、除外条件、停止・切替、開始・停止の順序 |
 | `FileSelectionTests` | 単一・複数・範囲選択、移動、整合 |
-| `FileBrowserActionTests` | コピー、ゴミ箱、名前変更、コンテキスト、キー操作、クリックとドラッグの判定 |
+| `FileBrowserActionTests` | コピー、ゴミ箱、名前変更、コンテキスト、キー操作、クリック・ダブルクリックとドラッグの判定 |
 | `QuickLookManagerTests` | 表示終了条件 |
 | `ThumbnailProviderTests` | aspect fit |
-| `SettingsViewModelTests` | 下書き、保存、失敗時非反映、変更分だけの登録、記録中の一時停止、拡張子・自動非表示・撮影設定、画面収録の許可、保存先の警告 |
+| `SettingsViewModelTests` | 下書き、保存、失敗時非反映、変更分だけの登録、記録中の一時停止、拡張子・自動非表示・撮影設定・画像のダブルクリック設定、画面収録の許可、保存先の警告、タブの並びと `Control+Tab` の判定 |
 | `ScreenshotGeometryTests` | 切り抜き範囲、保存先の決定、ファイル名 |
 | `ScreenshotCoordinatorTests` | 許可、撮影、保存、コピーと DPI、エディタで開く、失敗時の動作 |
-| `AnnotationTests` / `AnnotationEditorBehaviorTests` | 注釈の当たり判定・ハンドル・配置、未コピー判定と閉じる確認、文字入力の取り消し、番号の振り直し、色と太さの保存 |
-| `AnnotatedImageExporterTests` | 書き出し、別名・上書き保存、DPI の維持、ファイル名 |
+| `AnnotationTests` / `AnnotationEditorBehaviorTests` | 注釈の当たり判定・ハンドル・配置、未コピー判定と閉じる確認、文字入力の取り消し、番号の振り直し、色と太さの保存、一覧からエディタ・プレビューを開く |
+| `AnnotatedImageExporterTests` | 書き出し、別名・上書き保存、PNG / JPEG の形式と拡張子、JPEG の透明部分、DPI の維持、ファイル名、保存形式の記憶 |
 | `AutoHideControllerTests` | 自動非表示タイマーの開始、取消、再判定 |
-| `UpdateManagerTests` | 更新確認の可否、手動確認の呼び出し |
+| `UpdateManagerTests` | 更新確認の可否、手動確認の呼び出し、シートを閉じてからの終了 |
 
 テスト環境では `InMemoryPreferences` を使用し、ユーザーの設定を変更しない。
 
@@ -1160,6 +1183,8 @@ git push origin v2.0.0
 - マウスとキーボードで単一・複数・範囲選択できる
 - ソート、再読込、ファイル削除後も選択状態が整合する
 - 既定アプリ、Quick Look、コピー、パスコピー、Finder 表示が動作する
+- 画像のダブルクリックで、設定に応じてプレビューか注釈エディタが開き、画像以外は既定アプリで開く
+- 注釈エディタで PNG / JPEG を選んで別名保存でき、元の画像を上書きしない
 - 単一・複数ファイルを外部アプリへドラッグできる
 - 対象ファイルをゴミ箱へ移動できる
 - ゴミ箱移動失敗時に一覧と選択を維持できる
@@ -1174,6 +1199,9 @@ git push origin v2.0.0
 - Quick Look でプレビューを表示している間は、他アプリへ移っても自動非表示されない
 - 英語・日本語を切り替え、再起動後に復元できる
 - 設定の `Cancel` で下書きを破棄できる
+- 設定画面のタブを `Command+1`〜`Command+4` と `Control+Tab` / `Control+Shift+Tab` で切り替えられる
+- Display タブでフォルダを2つ登録しても、スクロールせずに全項目が見える
+- 設定画面を開いたまま、システム設定の「終了して再度開く」で再起動できる
 
 ## 13.4 品質
 

@@ -2,6 +2,8 @@ import Foundation
 
 enum FileAction: CaseIterable {
     case open
+    /// 一覧でのダブルクリック。編集できる画像は設定に応じてプレビューかエディタで開く
+    case doubleClick
     case preview
     case edit
     case copy
@@ -46,6 +48,7 @@ final class FileBrowserViewModel: ObservableObject {
     private let fileActionManager: FileActionHandling
     private let filePreviewer: FilePreviewing
     private let imageEditor: ImageEditing
+    private let imageDoubleClickAction: @MainActor () -> ImageDoubleClickAction
     private let folderMonitor: FolderMonitoring
     private var shouldMonitorFolder = false
     private var isRenamingFile = false
@@ -64,6 +67,9 @@ final class FileBrowserViewModel: ObservableObject {
         fileActionManager: FileActionHandling = FileActionManager(),
         filePreviewer: FilePreviewing = QuickLookManager.shared,
         imageEditor: ImageEditing = ImageEditorWindowController.shared,
+        imageDoubleClickAction: @escaping @MainActor () -> ImageDoubleClickAction = {
+            AppPreferences.shared.imageDoubleClickAction
+        },
         folderMonitor: FolderMonitoring = FolderMonitor()
     ) {
         self.fileLoader = fileLoader
@@ -71,6 +77,7 @@ final class FileBrowserViewModel: ObservableObject {
         self.fileActionManager = fileActionManager
         self.filePreviewer = filePreviewer
         self.imageEditor = imageEditor
+        self.imageDoubleClickAction = imageDoubleClickAction
         self.folderMonitor = folderMonitor
         self.folderURL = initialFolderURL
         reload()
@@ -258,6 +265,8 @@ final class FileBrowserViewModel: ObservableObject {
         switch action {
         case .open:
             openFile(file)
+        case .doubleClick:
+            openByDoubleClick(file)
         case .preview:
             previewFile(file)
         case .edit:
@@ -276,6 +285,22 @@ final class FileBrowserViewModel: ObservableObject {
     func openFile(_ file: FileItem) {
         selectFile(file)
         fileOpener.open(file.url)
+    }
+
+    /// 編集できる画像は設定に応じてプレビューかエディタで開き、それ以外は既定のアプリで開く
+    func openByDoubleClick(_ file: FileItem) {
+        guard file.isEditableImage else {
+            openFile(file)
+            return
+        }
+
+        switch imageDoubleClickAction() {
+        case .openInPreview:
+            selectFile(file)
+            fileOpener.open(file.url, withApplicationBundleIdentifier: FileOpener.previewBundleIdentifier)
+        case .editInFloatPeek:
+            editImage(file)
+        }
     }
 
     @discardableResult

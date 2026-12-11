@@ -26,19 +26,30 @@ extension FolderManager: FolderChoosing {}
 /// 設定画面の上部タブ。並び順は表示順
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general
-    case folders
     case display
     case screenshot
     case updates
 
     var id: String { rawValue }
 
+    /// Ctrl+Tab で移る次のタブ。最後のタブの次は最初へ戻る
+    var next: SettingsPane {
+        let panes = Self.allCases
+        let index = panes.firstIndex(of: self) ?? 0
+        return panes[(index + 1) % panes.count]
+    }
+
+    /// Ctrl+Shift+Tab で移る前のタブ。最初のタブの前は最後へ戻る
+    var previous: SettingsPane {
+        let panes = Self.allCases
+        let index = panes.firstIndex(of: self) ?? 0
+        return panes[(index - 1 + panes.count) % panes.count]
+    }
+
     var titleKey: String {
         switch self {
         case .general:
             return "General"
-        case .folders:
-            return "Tabs"
         case .display:
             return "Display"
         case .screenshot:
@@ -52,8 +63,6 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general:
             return "gearshape"
-        case .folders:
-            return "folder"
         case .display:
             return "photo.on.rectangle"
         case .screenshot:
@@ -90,19 +99,20 @@ final class SettingsViewModel: ObservableObject {
     @Published var screenshotFileFormat: ScreenshotFileFormat
     @Published var screenshotFileNameTemplate: String
     @Published var openEditorAfterScreenshot: Bool
+    @Published var imageDoubleClickAction: ImageDoubleClickAction
+    /// ショートカットの記録欄が記録中か。記録中は Ctrl+Tab などのキーを記録欄へ渡す
+    @Published private(set) var isRecordingShortcut = false
     @Published private(set) var hasScreenCapturePermission: Bool
     @Published private(set) var screenshotErrorMessage: String?
     @Published var tabs: [FolderTab]
     @Published var selectedTabID: FolderTab.ID?
     @Published private(set) var errorMessage: String?
 
-    /// 保存に失敗した項目があるタブ。なければ nil
+    /// 保存に失敗した項目があるタブ。なければ nil。
+    /// ショートカットはどちらも General に置いているので、撮影側のエラーも General に出す
     var errorPane: SettingsPane? {
-        if errorMessage != nil {
+        if errorMessage != nil || screenshotErrorMessage != nil {
             return .general
-        }
-        if screenshotErrorMessage != nil {
-            return .screenshot
         }
         return nil
     }
@@ -148,6 +158,7 @@ final class SettingsViewModel: ObservableObject {
         screenshotFileFormat = preferences.screenshotFileFormat
         screenshotFileNameTemplate = preferences.screenshotFileNameTemplate
         openEditorAfterScreenshot = preferences.openEditorAfterScreenshot
+        imageDoubleClickAction = preferences.imageDoubleClickAction
         hasScreenCapturePermission = screenCapturePermission.hasPermission()
         automaticallyChecksForUpdates = updateSettings.automaticallyChecksForUpdates
         updateCheckFrequency = updateSettings.updateCheckFrequency
@@ -272,6 +283,7 @@ final class SettingsViewModel: ObservableObject {
 
     /// 記録欄の記録の開始・終了。記録中は登録済みのグローバルショートカットを止める
     func setRecordingShortcut(_ isRecording: Bool) {
+        isRecordingShortcut = isRecording
         shortcutRegistrar.setSuspended(isRecording)
     }
 
@@ -317,6 +329,7 @@ final class SettingsViewModel: ObservableObject {
     @discardableResult
     func save() -> Bool {
         // 記録中のまま保存されても、止めたショートカットを必ず戻す
+        isRecordingShortcut = false
         shortcutRegistrar.setSuspended(false)
         errorMessage = nil
         screenshotErrorMessage = nil
@@ -352,6 +365,7 @@ final class SettingsViewModel: ObservableObject {
         preferences.setScreenshotFileFormat(screenshotFileFormat)
         preferences.setScreenshotFileNameTemplate(screenshotFileNameTemplate)
         preferences.setOpenEditorAfterScreenshot(openEditorAfterScreenshot)
+        preferences.setImageDoubleClickAction(imageDoubleClickAction)
         // 空欄で保存したときは既定の書式が欄に戻る
         screenshotFileNameTemplate = preferences.screenshotFileNameTemplate
         localization.language = language

@@ -169,20 +169,37 @@ struct ImageEditorView: View {
 
             Spacer(minLength: 8)
 
+            // 撮影直後の画像は元ファイルと同じ形式で上書きするので、形式は選ばせない
+            if document.saveMode != .overwriteSource {
+                Picker(localized("File Format"), selection: $document.saveFormat) {
+                    ForEach(ScreenshotFileFormat.allCases) { format in
+                        Text(format.displayName).tag(format)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help(localized("File format for Save Copy"))
+            }
+
             Button(action: onSave) {
                 // 撮影直後の画像は元ファイルへ上書きするので「保存」にする
                 Text("\(localized(document.saveMode == .overwriteSource ? "Save" : "Save Copy"))  ⌘S")
             }
+            // 幅が足りないときはボタンを削らず、左のヒントだけを省略する
+            .fixedSize()
 
             Button(action: onCopy) {
                 Text("\(localized("Copy Image"))  ⌘C")
             }
+            .fixedSize()
 
             Button(action: onCopyAndClose) {
                 Text("\(localized("Copy & Close"))  ⌘↩")
             }
             .buttonStyle(.borderedProminent)
             .tint(PoCBranding.isEnabled ? PoCBranding.tint : .accentColor)
+            .fixedSize()
         }
     }
 }

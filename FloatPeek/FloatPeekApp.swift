@@ -1,4 +1,5 @@
 import AppKit
+import CoreServices
 import SwiftUI
 
 @main
@@ -67,6 +68,32 @@ enum AboutPanelPresenter {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        // AppKit の既定の処理より先に受け取るため、起動完了前に登録する
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleQuitAppleEvent(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kCoreEventClass),
+            andEventID: AEEventID(kAEQuitApplication)
+        )
+    }
+
+    /// 更新後の再起動と同じく、シートを閉じてから終了する
+    private lazy var sheetClosingTerminator = SparkleUpdateLifecycleDelegate(
+        dismissSettings: { AppCoordinator.shared.dismissSettings() }
+    )
+
+    /// システム設定の「終了して再度開く」などの外部からの終了要求。
+    /// AppKit はシートを開いているウィンドウがあると終了を断るため、設定画面などのシートを閉じてから終了する。
+    /// 保存していない設定の変更は破棄する
+    @objc private func handleQuitAppleEvent(
+        _ event: NSAppleEventDescriptor,
+        withReplyEvent replyEvent: NSAppleEventDescriptor
+    ) {
+        // 警告ダイアログなどのモーダルを開いていれば止める。終了はモーダルが終わってから行われる
+        if NSApp.modalWindow != nil {
+            NSApp.abortModal()
+        }
+        sheetClosingTerminator.requestTerminationForRelaunch()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

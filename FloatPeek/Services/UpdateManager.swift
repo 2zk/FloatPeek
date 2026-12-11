@@ -189,7 +189,8 @@ final class SparkleUpdateLifecycleDelegate: NSObject, SPUUpdaterDelegate {
         requestTerminationForRelaunch()
     }
 
-    /// シートが開いていると AppKit が終了を中止するため、閉じてから終了を要求する
+    /// シートが開いていると AppKit が終了を中止するため、閉じてから終了を要求する。
+    /// 更新後の再起動のほか、システム設定の「終了して再度開く」などの外部からの終了要求でも使う
     func requestTerminationForRelaunch() {
         dismissSettings()
         endAttachedSheets()

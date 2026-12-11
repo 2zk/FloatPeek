@@ -3,9 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
-    private static let settingsSize = CGSize(width: 640, height: 600)
-    /// ラベルと操作部品が離れすぎないよう、フォルダ以外のタブは内容の幅を抑える
+    /// 表示タブでフォルダを2つ登録してもスクロールせずに収まる高さ
+    private static let settingsSize = CGSize(width: 640, height: 670)
+    /// ラベルと操作部品が離れすぎないよう、タブの内容の幅を抑える
     private static let paneContentMaxWidth: CGFloat = 460
+    /// 表示タブはフォルダの行（名前・フォルダ選択・削除）を並べるため、少し広くする
+    private static let displayPaneContentMaxWidth: CGFloat = 560
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var localization: LocalizationManager
@@ -16,9 +19,14 @@ struct SettingsView: View {
     @State private var selectedPane: SettingsPane = .general
 
     /// シートの再描画のたびに ViewModel を作り直さないよう、最初の1回だけ評価する
-    init(viewModel: @autoclosure @escaping () -> SettingsViewModel, updateManager: UpdateManager) {
+    init(
+        viewModel: @autoclosure @escaping () -> SettingsViewModel,
+        updateManager: UpdateManager,
+        initialPane: SettingsPane = .general
+    ) {
         _viewModel = StateObject(wrappedValue: viewModel())
         _updateManager = ObservedObject(wrappedValue: updateManager)
+        _selectedPane = State(initialValue: initialPane)
     }
 
     var body: some View {
@@ -43,6 +51,16 @@ struct SettingsView: View {
                 .padding(.vertical, 12)
         }
         .frame(width: Self.settingsSize.width, height: Self.settingsSize.height)
+        .background(
+            SettingsPaneKeyBridge(isEnabled: !viewModel.isRecordingShortcut) { direction in
+                switch direction {
+                case .next:
+                    selectPane(selectedPane.next)
+                case .previous:
+                    selectPane(selectedPane.previous)
+                }
+            }
+        )
         .onDisappear {
             // 記録中に閉じても、止めたショートカットを必ず戻す
             viewModel.setRecordingShortcut(false)
@@ -62,19 +80,19 @@ struct SettingsView: View {
             scrollablePane {
                 languageSection
                 toggleShortcutSection
+                screenshotShortcutSection
                 windowSection
+                imageDoubleClickSection
             }
-        case .folders:
-            tabsSection
-                .padding(20)
         case .display:
-            scrollablePane {
+            scrollablePane(maxWidth: Self.displayPaneContentMaxWidth) {
                 displaySection
+                foldersSection
             }
         case .screenshot:
             scrollablePane {
+                caption(localization.localized("Set the capture shortcut in the General tab."))
                 screenRecordingSection
-                screenshotShortcutSection
                 screenshotFolderSection
                 screenshotFileSection
                 afterCaptureSection
@@ -88,13 +106,14 @@ struct SettingsView: View {
 
     /// 通常の文字サイズでは収まるが、文字を大きくしたときに崩れないようスクロールできるようにしておく
     private func scrollablePane<Content: View>(
+        maxWidth: CGFloat = paneContentMaxWidth,
         @ViewBuilder content: () -> Content
     ) -> some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 14) {
                 content()
             }
-            .frame(maxWidth: Self.paneContentMaxWidth, alignment: .leading)
+            .frame(maxWidth: maxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
             .padding(20)
         }
@@ -131,8 +150,9 @@ struct SettingsView: View {
 
     // MARK: - Sections
 
-    private var tabsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    /// 一覧に表示するフォルダ。表示タブ全体と一緒にスクロールさせ、入れ子のスクロールにしない
+    private var foldersSection: some View {
+        settingsGroup("Tabs") {
             HStack {
                 caption(localization.localized("The selected folder is shown in the list."))
 
@@ -148,35 +168,33 @@ struct SettingsView: View {
             if viewModel.tabs.isEmpty {
                 Text(localization.localized("No tabs configured"))
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 12)
             } else {
-                ScrollView(.vertical) {
-                    LazyVStack(spacing: 8) {
-                        ForEach($viewModel.tabs) { $tab in
-                            TabSettingsRow(
-                                tab: $tab,
-                                isSelected: viewModel.selectedTabID == tab.id,
-                                onSelect: { viewModel.selectTab(id: tab.id) },
-                                onChooseFolder: { viewModel.chooseFolder(for: tab.id) },
-                                onRemove: { viewModel.removeTab(id: tab.id) },
-                                onBeginDrag: { draggedTabID = tab.id }
+                VStack(spacing: 8) {
+                    ForEach($viewModel.tabs) { $tab in
+                        TabSettingsRow(
+                            tab: $tab,
+                            isSelected: viewModel.selectedTabID == tab.id,
+                            onSelect: { viewModel.selectTab(id: tab.id) },
+                            onChooseFolder: { viewModel.chooseFolder(for: tab.id) },
+                            onRemove: { viewModel.removeTab(id: tab.id) },
+                            onBeginDrag: { draggedTabID = tab.id }
+                        )
+                        .onDrop(
+                            of: [UTType.text],
+                            delegate: FolderReorderDropDelegate(
+                                targetID: tab.id,
+                                draggedTabID: $draggedTabID,
+                                onMove: { sourceID, targetID in
+                                    withAnimation {
+                                        viewModel.moveTab(id: sourceID, to: targetID)
+                                    }
+                                }
                             )
-                                .onDrop(
-                                    of: [UTType.text],
-                                    delegate: FolderReorderDropDelegate(
-                                        targetID: tab.id,
-                                        draggedTabID: $draggedTabID,
-                                        onMove: { sourceID, targetID in
-                                            withAnimation {
-                                                viewModel.moveTab(id: sourceID, to: targetID)
-                                            }
-                                        }
-                                    )
-                                )
-                        }
+                        )
                     }
                 }
-                .frame(maxHeight: .infinity)
             }
         }
     }
@@ -292,6 +310,23 @@ struct SettingsView: View {
         }
     }
 
+    private var imageDoubleClickSection: some View {
+        settingsGroup("Double-Click on Images") {
+            Picker(
+                localization.localized("Double-Click on Images"),
+                selection: $viewModel.imageDoubleClickAction
+            ) {
+                ForEach(ImageDoubleClickAction.allCases) { action in
+                    Text(localization.localized(action.titleKey)).tag(action)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+
+            caption(localization.localized("Other files open in their default app."))
+        }
+    }
+
     private var autoHideDelayBinding: Binding<Int> {
         Binding(
             get: { viewModel.autoHideDelaySeconds },
@@ -324,7 +359,7 @@ struct SettingsView: View {
     }
 
     private var screenshotShortcutSection: some View {
-        settingsGroup("Shortcut") {
+        settingsGroup("Screenshot Shortcut") {
             caption(
                 viewModel.screenshotShortcut == nil
                     ? localization.localized("No shortcut is set. Set one to capture with FloatPeek.")
@@ -504,7 +539,7 @@ private struct SettingsPaneBar: View {
         HStack(spacing: 4) {
             ForEach(Array(SettingsPane.allCases.enumerated()), id: \.element) { index, pane in
                 paneButton(pane)
-                    // ⌘1〜⌘5 で切り替える
+                    // ⌘1 から順に、タブの数だけ ⌘ + 数字で切り替える
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
         }

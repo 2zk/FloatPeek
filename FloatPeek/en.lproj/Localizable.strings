@@ -174,3 +174,13 @@
 "The selected folder is shown in the list." = "The selected folder is shown in the list.";
 "Remove %@" = "Remove %@";
 "Settings sections" = "Settings sections";
+
+/* 設定：画像のダブルクリック */
+"Double-Click on Images" = "Double-Click on Images";
+"Open in Preview" = "Open in Preview";
+"Edit in FloatPeek" = "Edit in FloatPeek";
+"Other files open in their default app." = "Other files open in their default app.";
+"Set the capture shortcut in the General tab." = "Set the capture shortcut in the General tab.";
+
+/* 注釈エディタ：保存形式 */
+"File format for Save Copy" = "File format for Save Copy";

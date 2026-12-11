@@ -27,6 +27,16 @@ final class AnnotationDocument: ObservableObject {
     /// 未コピーの注釈があるときに一度閉じようとした状態。もう一度閉じると破棄する
     @Published private(set) var isDiscardArmed = false
 
+    /// 別名保存の形式。前回選んだ形式を覚える。撮影直後の上書き保存では使わない
+    @Published var saveFormat: ScreenshotFileFormat = .png {
+        didSet {
+            if saveFormat != oldValue {
+                onSaveFormatChange?(saveFormat)
+            }
+        }
+    }
+    /// 別名保存の形式を変えたときに呼ぶ。次に開いたときの初期値として保存する
+    var onSaveFormatChange: ((ScreenshotFileFormat) -> Void)?
     /// この編集中に ⌘S で作ったファイル。2回目以降の保存はここへ上書きする
     var savedCopyURL: URL?
     /// 線の色か太さを変えたときに呼ぶ。次に開いたときの初期値として保存する

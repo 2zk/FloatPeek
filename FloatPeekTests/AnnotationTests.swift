@@ -550,6 +550,42 @@ final class ImageEditorIntegrationTests: XCTestCase {
         XCTAssertEqual(editor.openedURLs, [image.url])
     }
 
+    func testDoubleClickOpensImageInPreviewOrEditorBySetting() async throws {
+        try Data("png".utf8).write(to: temporaryDirectory.appendingPathComponent("shot.png"))
+        try Data("pdf".utf8).write(to: temporaryDirectory.appendingPathComponent("doc.pdf"))
+        let editor = TestImageEditor()
+        let opener = TestFileOpener()
+        var action = ImageDoubleClickAction.openInPreview
+        let viewModel = FileBrowserViewModel(
+            initialFolderURL: temporaryDirectory,
+            fileLoader: FileItemLoader(displayedFileExtensions: ["png", "pdf"]),
+            fileOpener: opener,
+            imageEditor: editor,
+            imageDoubleClickAction: { action }
+        )
+        for _ in 0..<100 where viewModel.isReloading {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let image = try XCTUnwrap(viewModel.files.first { $0.fileName == "shot.png" })
+        let pdf = try XCTUnwrap(viewModel.files.first { $0.fileName == "doc.pdf" })
+
+        viewModel.performFileAction(.doubleClick, for: image)
+        XCTAssertEqual(opener.openedWithApplication.map(\.url), [image.url])
+        XCTAssertEqual(opener.openedWithApplication.map(\.bundleIdentifier), ["com.apple.Preview"])
+        XCTAssertTrue(editor.openedURLs.isEmpty)
+        XCTAssertEqual(viewModel.selectedFileIDs, [image.id])
+
+        action = .editInFloatPeek
+        viewModel.performFileAction(.doubleClick, for: image)
+        XCTAssertEqual(editor.openedURLs, [image.url])
+        XCTAssertEqual(opener.openedWithApplication.count, 1)
+
+        // 編集できないファイルは設定に関係なく既定のアプリで開く
+        viewModel.performFileAction(.doubleClick, for: pdf)
+        XCTAssertEqual(opener.openedURLs, [pdf.url])
+        XCTAssertEqual(editor.openedURLs, [image.url])
+    }
+
     func testEditFailureShowsError() async throws {
         try Data("png".utf8).write(to: temporaryDirectory.appendingPathComponent("broken.png"))
         let editor = TestImageEditor()
@@ -919,6 +955,22 @@ final class AnnotationEditorBehaviorTests: XCTestCase {
 
     private func makeBadge(at point: CGPoint) -> Annotation {
         Annotation(kind: .badge, start: point, end: point, color: .red, strokeWidth: .medium)
+    }
+}
+
+@MainActor
+private final class TestFileOpener: FileOpening {
+    private(set) var openedURLs: [URL] = []
+    private(set) var openedWithApplication: [(url: URL, bundleIdentifier: String)] = []
+
+    func open(_ fileURL: URL) -> Bool {
+        openedURLs.append(fileURL)
+        return true
+    }
+
+    func open(_ fileURL: URL, withApplicationBundleIdentifier bundleIdentifier: String) -> Bool {
+        openedWithApplication.append((fileURL, bundleIdentifier))
+        return true
     }
 }
 

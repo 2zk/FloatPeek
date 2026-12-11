@@ -18,6 +18,7 @@ final class AppPreferences: ObservableObject {
     @Published private(set) var screenshotFileFormat: ScreenshotFileFormat
     @Published private(set) var screenshotFileNameTemplate: String
     @Published private(set) var openEditorAfterScreenshot: Bool
+    @Published private(set) var imageDoubleClickAction: ImageDoubleClickAction
 
     private let userDefaults: PreferencesStoring
 
@@ -35,6 +36,7 @@ final class AppPreferences: ObservableObject {
         screenshotFileFormat = AppSettings.loadScreenshotFileFormat(from: userDefaults)
         screenshotFileNameTemplate = AppSettings.loadScreenshotFileNameTemplate(from: userDefaults)
         openEditorAfterScreenshot = AppSettings.loadOpenEditorAfterScreenshot(from: userDefaults)
+        imageDoubleClickAction = AppSettings.loadImageDoubleClickAction(from: userDefaults)
     }
 
     func setShortcut(_ shortcut: KeyboardShortcut) {
@@ -98,12 +100,19 @@ final class AppPreferences: ObservableObject {
         openEditorAfterScreenshot = isEnabled
     }
 
+    func setImageDoubleClickAction(_ action: ImageDoubleClickAction) {
+        AppSettings.saveImageDoubleClickAction(action, to: userDefaults)
+        imageDoubleClickAction = action
+    }
+
     // MARK: - 注釈エディタ
 
     /// エディタを開くときの初期値として読むだけなので、変更は公開しない
     private(set) lazy var annotationColor: AnnotationColor = AppSettings.loadAnnotationColor(from: userDefaults)
     private(set) lazy var annotationStrokeWidth: AnnotationStrokeWidth =
         AppSettings.loadAnnotationStrokeWidth(from: userDefaults)
+    private(set) lazy var annotationSaveFormat: ScreenshotFileFormat =
+        AppSettings.loadAnnotationSaveFormat(from: userDefaults)
 
     func setAnnotationColor(_ color: AnnotationColor) {
         AppSettings.saveAnnotationColor(color, to: userDefaults)
@@ -113,5 +122,10 @@ final class AppPreferences: ObservableObject {
     func setAnnotationStrokeWidth(_ strokeWidth: AnnotationStrokeWidth) {
         AppSettings.saveAnnotationStrokeWidth(strokeWidth, to: userDefaults)
         annotationStrokeWidth = strokeWidth
+    }
+
+    func setAnnotationSaveFormat(_ format: ScreenshotFileFormat) {
+        AppSettings.saveAnnotationSaveFormat(format, to: userDefaults)
+        annotationSaveFormat = format
     }
 }

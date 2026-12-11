@@ -440,7 +440,8 @@ final class SettingsViewModelTests: XCTestCase {
         let context = makeContext()
         context.viewModel.screenshotShortcut = context.viewModel.shortcut
         XCTAssertFalse(context.viewModel.save())
-        XCTAssertEqual(context.viewModel.errorPane, .screenshot)
+        // 撮影のショートカットも一般タブにあるので、一般タブを開く
+        XCTAssertEqual(context.viewModel.errorPane, .general)
 
         context.viewModel.clearScreenshotShortcut()
         XCTAssertNil(context.viewModel.screenshotErrorMessage)
@@ -547,7 +548,7 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertFalse(context.viewModel.save())
 
         XCTAssertNotNil(context.viewModel.screenshotErrorMessage)
-        XCTAssertEqual(context.viewModel.errorPane, .screenshot)
+        XCTAssertEqual(context.viewModel.errorPane, .general)
         XCTAssertNil(context.shortcutRegistrar.registrations[.captureScreenshot])
         XCTAssertNil(context.appPreferences.screenshotShortcut)
     }
@@ -571,7 +572,7 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertNil(context.appPreferences.screenshotShortcut)
         XCTAssertTrue(context.appPreferences.copyScreenshotToClipboard)
         XCTAssertNotNil(context.viewModel.screenshotErrorMessage)
-        XCTAssertEqual(context.viewModel.errorPane, .screenshot)
+        XCTAssertEqual(context.viewModel.errorPane, .general)
     }
 
     private func assertSavedSettingsAreUnchanged(
@@ -785,6 +786,61 @@ final class SettingsViewModelTests: XCTestCase {
         context.viewModel.selectTab(id: secondID)
 
         XCTAssertEqual(context.viewModel.defaultScreenshotFolderPath, "/tmp/Second")
+    }
+
+    func testImageDoubleClickActionIsSavedOnlyOnSave() {
+        let context = makeContext()
+        XCTAssertEqual(context.viewModel.imageDoubleClickAction, .openInPreview)
+
+        context.viewModel.imageDoubleClickAction = .editInFloatPeek
+        XCTAssertEqual(context.appPreferences.imageDoubleClickAction, .openInPreview)
+
+        XCTAssertTrue(context.viewModel.save())
+        XCTAssertEqual(context.appPreferences.imageDoubleClickAction, .editInFloatPeek)
+        XCTAssertEqual(AppSettings.loadImageDoubleClickAction(from: context.preferences), .editInFloatPeek)
+    }
+
+    func testUnknownImageDoubleClickActionFallsBackToPreview() {
+        let preferences = InMemoryPreferences()
+        preferences.set("unknown", forKey: AppSettings.imageDoubleClickActionKey)
+
+        XCTAssertEqual(AppSettings.loadImageDoubleClickAction(from: preferences), .openInPreview)
+    }
+
+    func testRecordingShortcutStateIsTrackedAndClearedOnSave() {
+        let context = makeContext()
+
+        context.viewModel.setRecordingShortcut(true)
+        XCTAssertTrue(context.viewModel.isRecordingShortcut)
+
+        XCTAssertTrue(context.viewModel.save())
+        XCTAssertFalse(context.viewModel.isRecordingShortcut)
+    }
+
+    func testSettingsPanesWrapAroundInBothDirections() {
+        XCTAssertEqual(SettingsPane.allCases, [.general, .display, .screenshot, .updates])
+        XCTAssertEqual(SettingsPane.general.next, .display)
+        XCTAssertEqual(SettingsPane.updates.next, .general)
+        XCTAssertEqual(SettingsPane.general.previous, .updates)
+        XCTAssertEqual(SettingsPane.screenshot.previous, .display)
+    }
+
+    func testControlTabSwitchesSettingsPanes() {
+        XCTAssertEqual(SettingsPaneKeyBridge.direction(keyCode: kVK_Tab, modifiers: .control), .next)
+        XCTAssertEqual(
+            SettingsPaneKeyBridge.direction(keyCode: kVK_Tab, modifiers: [.control, .shift]),
+            .previous
+        )
+        // 修飾キーなしの Tab はフォーカス移動に使うので扱わない
+        XCTAssertNil(SettingsPaneKeyBridge.direction(keyCode: kVK_Tab, modifiers: []))
+        XCTAssertNil(SettingsPaneKeyBridge.direction(keyCode: kVK_Tab, modifiers: [.command]))
+        XCTAssertNil(SettingsPaneKeyBridge.direction(keyCode: kVK_Tab, modifiers: [.control, .option]))
+        XCTAssertNil(SettingsPaneKeyBridge.direction(keyCode: kVK_ANSI_A, modifiers: .control))
+        // CapsLock などの無関係なフラグは無視する
+        XCTAssertEqual(
+            SettingsPaneKeyBridge.direction(keyCode: kVK_Tab, modifiers: [.control, .capsLock]),
+            .next
+        )
     }
 
     private func makeContext(

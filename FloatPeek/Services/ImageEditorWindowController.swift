@@ -97,6 +97,10 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
             self?.preferences.setAnnotationColor(color)
             self?.preferences.setAnnotationStrokeWidth(strokeWidth)
         }
+        document.saveFormat = preferences.annotationSaveFormat
+        document.onSaveFormatChange = { [weak self] format in
+            self?.preferences.setAnnotationSaveFormat(format)
+        }
 
         self.document = document
         capturedClipboardChangeCount = nil
@@ -198,6 +202,7 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
                     image,
                     nextTo: document.sourceURL,
                     replacing: document.savedCopyURL,
+                    format: document.saveFormat,
                     dpi: document.sourceDPI
                 )
                 document.savedCopyURL = savedURL

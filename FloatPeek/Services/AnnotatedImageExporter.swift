@@ -52,8 +52,10 @@ enum AnnotatedImageExporter {
         imageData(from: image, format: .png, dpi: dpi)
     }
 
-    /// 指定した形式で書き出す。JPEG は画質 0.9。`dpi` は形式にかかわらず書き込む
+    /// 指定した形式で書き出す。JPEG は画質 0.9。`dpi` は形式にかかわらず書き込む。
+    /// JPEG は透明を持てないため、透明な部分を白で塗ってから書き出す（そのままだと黒くなる）
     static func imageData(from image: CGImage, format: ScreenshotFileFormat, dpi: CGFloat? = nil) -> Data? {
+        let image = format == .jpeg ? (flattenedOnWhite(image) ?? image) : image
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
             data,
@@ -77,6 +79,35 @@ enum AnnotatedImageExporter {
             return nil
         }
         return data as Data
+    }
+
+    /// 透明を含む画像を白の背景に重ねる。透明を持たない画像はそのまま返す
+    static func flattenedOnWhite(_ image: CGImage) -> CGImage? {
+        switch image.alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast:
+            return image
+        default:
+            break
+        }
+
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                data: nil,
+                width: image.width,
+                height: image.height,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else {
+            return nil
+        }
+
+        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(rect)
+        context.draw(image, in: rect)
+        return context.makeImage()
     }
 
     /// Slack やブラウザへ貼り付けられるよう、PNG と TIFF の両方を置く。
@@ -109,20 +140,25 @@ enum AnnotatedImageExporter {
         return pasteboard.writeObjects([item])
     }
 
-    /// 元ファイルと同じフォルダに「元名-edited.png」を作る。既にあれば連番を付ける。
+    /// 元ファイルと同じフォルダに「元名-edited.png」（JPEG は .jpg）を作る。既にあれば連番を付ける。
     /// 編集済みの画像をもう一度編集したときは「-edited-edited」にせず、連番を進める
     static func outputURL(
         for sourceURL: URL,
+        format: ScreenshotFileFormat = .png,
         fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
     ) -> URL {
         let folderURL = sourceURL.deletingLastPathComponent()
         let baseName = baseNameRemovingEditedSuffix(sourceURL.deletingPathExtension().lastPathComponent)
             + editedSuffix
+        let fileExtension = format.fileExtension
 
-        var candidate = folderURL.appendingPathComponent("\(baseName).png", isDirectory: false)
+        var candidate = folderURL.appendingPathComponent("\(baseName).\(fileExtension)", isDirectory: false)
         var number = 2
         while fileExists(candidate) {
-            candidate = folderURL.appendingPathComponent("\(baseName)-\(number).png", isDirectory: false)
+            candidate = folderURL.appendingPathComponent(
+                "\(baseName)-\(number).\(fileExtension)",
+                isDirectory: false
+            )
             number += 1
         }
         return candidate
@@ -142,23 +178,26 @@ enum AnnotatedImageExporter {
         _ image: CGImage,
         nextTo sourceURL: URL,
         replacing previousURL: URL? = nil,
+        format: ScreenshotFileFormat = .png,
         dpi: CGFloat? = nil,
         fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
     ) throws -> URL {
-        guard let data = pngData(from: image, dpi: dpi) else {
+        guard let data = imageData(from: image, format: format, dpi: dpi) else {
             throw AnnotatedImageExportError.encodeFailed
         }
 
-        // 前回の保存先が消されていたり、別のフォルダに移っていたりしたら新しい名前で作る
+        // 前回の保存先が消されていたり、別のフォルダに移っていたりしたら新しい名前で作る。
+        // 形式を変えたときも、拡張子と中身が食い違わないよう新しい名前で作る
         if let previousURL,
            previousURL.deletingLastPathComponent().standardizedFileURL
             == sourceURL.deletingLastPathComponent().standardizedFileURL,
+           fileFormat(forExtension: previousURL.pathExtension) == format,
            fileExists(previousURL) {
             try data.write(to: previousURL, options: [.atomic])
             return previousURL
         }
 
-        let destinationURL = outputURL(for: sourceURL, fileExists: fileExists)
+        let destinationURL = outputURL(for: sourceURL, format: format, fileExists: fileExists)
         // ほかのファイルを上書きしないよう、新規作成のみ許可する
         try data.write(to: destinationURL, options: [.withoutOverwriting])
         return destinationURL

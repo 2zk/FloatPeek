@@ -401,7 +401,7 @@ final class FileBrowserActionTests: XCTestCase {
         }
 
         XCTAssertEqual(selectionModes, [.replace])
-        XCTAssertEqual(performedActions, [.open])
+        XCTAssertEqual(performedActions, [.doubleClick])
     }
 
     func testLongPressReleaseSelectsFile() throws {

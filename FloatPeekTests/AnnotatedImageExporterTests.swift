@@ -97,6 +97,103 @@ final class AnnotatedImageExporterTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: temporaryDirectory.appendingPathComponent("shot-edited-2.png").path))
     }
 
+    func testSaveAsJPEGUsesJPGExtensionAndJPEGData() throws {
+        let source = temporaryDirectory.appendingPathComponent("shot.png")
+        try Data("original".utf8).write(to: source)
+
+        let saved = try AnnotatedImageExporter.save(
+            TestImages.solid(width: 10, height: 10),
+            nextTo: source,
+            format: .jpeg
+        )
+
+        XCTAssertEqual(saved.lastPathComponent, "shot-edited.jpg")
+        let imageSource = try XCTUnwrap(CGImageSourceCreateWithURL(saved as CFURL, nil))
+        XCTAssertEqual(CGImageSourceGetType(imageSource) as String?, UTType.jpeg.identifier)
+        XCTAssertEqual(try Data(contentsOf: source), Data("original".utf8))
+    }
+
+    func testChangingFormatInSameEditCreatesNewFileInsteadOfOverwriting() throws {
+        let source = temporaryDirectory.appendingPathComponent("shot.png")
+        try Data("original".utf8).write(to: source)
+        let png = try AnnotatedImageExporter.save(TestImages.solid(width: 10, height: 10), nextTo: source)
+
+        let jpeg = try AnnotatedImageExporter.save(
+            TestImages.solid(width: 10, height: 10),
+            nextTo: source,
+            replacing: png,
+            format: .jpeg
+        )
+
+        XCTAssertEqual(jpeg.lastPathComponent, "shot-edited.jpg")
+        // 先に作った PNG はそのまま残る
+        let pngSource = try XCTUnwrap(CGImageSourceCreateWithURL(png as CFURL, nil))
+        XCTAssertEqual(CGImageSourceGetType(pngSource) as String?, UTType.png.identifier)
+
+        // 同じ形式で保存し直すと、その形式のファイルを上書きする
+        let resaved = try AnnotatedImageExporter.save(
+            TestImages.solid(width: 12, height: 12),
+            nextTo: source,
+            replacing: jpeg,
+            format: .jpeg
+        )
+        XCTAssertEqual(resaved, jpeg)
+        XCTAssertEqual(NSBitmapImageRep(data: try Data(contentsOf: jpeg))?.pixelsWide, 12)
+    }
+
+    func testOutputURLUsesFormatExtension() {
+        let source = URL(fileURLWithPath: "/shots/a.png")
+        let existing: Set<String> = ["a-edited.jpg"]
+
+        XCTAssertEqual(
+            AnnotatedImageExporter.outputURL(for: source, format: .jpeg, fileExists: { existing.contains($0.lastPathComponent) })
+                .lastPathComponent,
+            "a-edited-2.jpg"
+        )
+        XCTAssertEqual(
+            AnnotatedImageExporter.outputURL(for: source, format: .png, fileExists: { existing.contains($0.lastPathComponent) })
+                .lastPathComponent,
+            "a-edited.png"
+        )
+    }
+
+    func testJPEGFillsTransparentAreasWithWhite() throws {
+        let context = try XCTUnwrap(
+            CGContext(
+                data: nil,
+                width: 4,
+                height: 4,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        )
+        context.clear(CGRect(x: 0, y: 0, width: 4, height: 4))
+        let transparent = try XCTUnwrap(context.makeImage())
+
+        let data = try XCTUnwrap(AnnotatedImageExporter.imageData(from: transparent, format: .jpeg))
+        let imageSource = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(imageSource, 0, nil))
+        let color = try pixel(in: decoded, x: 1, y: 1)
+
+        XCTAssertGreaterThan(color.red, 245)
+        XCTAssertGreaterThan(color.green, 245)
+        XCTAssertGreaterThan(color.blue, 245)
+    }
+
+    func testAnnotationSaveFormatIsRememberedAndDefaultsToPNG() {
+        let preferences = InMemoryPreferences()
+        XCTAssertEqual(AppSettings.loadAnnotationSaveFormat(from: preferences), .png)
+
+        let appPreferences = AppPreferences(userDefaults: preferences)
+        appPreferences.setAnnotationSaveFormat(.jpeg)
+        XCTAssertEqual(AppSettings.loadAnnotationSaveFormat(from: preferences), .jpeg)
+
+        preferences.set("gif", forKey: AppSettings.annotationSaveFormatKey)
+        XCTAssertEqual(AppSettings.loadAnnotationSaveFormat(from: preferences), .png)
+    }
+
     func testResaveCreatesNewFileWhenPreviousCopyWasDeleted() throws {
         let source = temporaryDirectory.appendingPathComponent("shot.png")
         try Data("original".utf8).write(to: source)

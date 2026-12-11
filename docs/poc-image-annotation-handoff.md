@@ -1,5 +1,7 @@
 # 画像注釈エディタ PoC 引き継ぎメモ
 
+> **注記**: このメモは `poc/image-annotation` ブランチで PoC を開発していたときの記録です。PoC は `main` へ取り込み済みで、PoC 専用の識別（バンドルID・表示名・アイコン・着色）は外しています（`PoCBranding.isEnabled` は false）。その後、設定画面の構成、画像のダブルクリック動作、JPEG での別名保存などを変更しています。現在の仕様は `SPEC.md` と `README.md` を参照してください。
+
 ブランチ: `poc/image-annotation`（`main` から分岐）
 
 ## 目的
