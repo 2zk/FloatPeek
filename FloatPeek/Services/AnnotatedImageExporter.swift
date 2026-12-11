@@ -100,13 +100,28 @@ enum AnnotatedImageExporter {
         return candidate
     }
 
-    static func save(_ image: CGImage, nextTo sourceURL: URL) throws -> URL {
+    /// 元ファイルの隣に保存する。`replacing` に同じ編集中に作ったファイルを渡すと、それを上書きする
+    static func save(
+        _ image: CGImage,
+        nextTo sourceURL: URL,
+        replacing previousURL: URL? = nil,
+        fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+    ) throws -> URL {
         guard let data = pngData(from: image) else {
             throw AnnotatedImageExportError.encodeFailed
         }
 
-        let destinationURL = outputURL(for: sourceURL)
-        // 同名ファイルを上書きしないよう、新規作成のみ許可する
+        // 前回の保存先が消されていたり、別のフォルダに移っていたりしたら新しい名前で作る
+        if let previousURL,
+           previousURL.deletingLastPathComponent().standardizedFileURL
+            == sourceURL.deletingLastPathComponent().standardizedFileURL,
+           fileExists(previousURL) {
+            try data.write(to: previousURL, options: [.atomic])
+            return previousURL
+        }
+
+        let destinationURL = outputURL(for: sourceURL, fileExists: fileExists)
+        // ほかのファイルを上書きしないよう、新規作成のみ許可する
         try data.write(to: destinationURL, options: [.withoutOverwriting])
         return destinationURL
     }

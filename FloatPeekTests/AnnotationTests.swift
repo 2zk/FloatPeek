@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import Combine
 import XCTest
 @testable import FloatPeek
 
@@ -102,6 +103,59 @@ final class AnnotationDocumentTests: XCTestCase {
         XCTAssertEqual(document.annotations.first?.start, CGPoint(x: 10, y: 20))
         document.undo()
         XCTAssertEqual(document.annotations.first?.end, CGPoint(x: 60, y: 70))
+    }
+
+    func testStyleChangeWhileTypingStaysInTextChange() {
+        let document = makeDocument()
+        let text = Annotation(kind: .text, start: CGPoint(x: 10, y: 10), end: CGPoint(x: 10, y: 10), color: .red, strokeWidth: .medium)
+
+        document.appendDraft(text)
+        document.editingTextID = text.id
+        document.setColor(.blue)
+        document.update(text.id) { $0.text = "Hello" }
+        document.editingTextID = nil
+        document.endChange()
+
+        XCTAssertEqual(document.annotations.first?.text, "Hello")
+        XCTAssertEqual(document.annotations.first?.color, .blue)
+        document.undo()
+        XCTAssertTrue(document.annotations.isEmpty)
+        document.redo()
+        XCTAssertEqual(document.annotations.first?.text, "Hello")
+        XCTAssertEqual(document.annotations.first?.color, .blue)
+    }
+
+    func testUndoWhileTypingEmptyTextDoesNotLeaveInvisibleAnnotation() {
+        let document = makeDocument()
+        let rectangle = makeRectangle()
+        document.add(rectangle)
+        let text = Annotation(kind: .text, start: CGPoint(x: 100, y: 50), end: CGPoint(x: 100, y: 50), color: .red, strokeWidth: .medium)
+
+        document.appendDraft(text)
+        document.editingTextID = text.id
+        document.undo()
+        XCTAssertTrue(document.annotations.isEmpty)
+        document.redo()
+
+        XCTAssertEqual(document.annotations, [rectangle])
+    }
+
+    func testFinishingChangePublishesSoUndoButtonUpdates() {
+        let document = makeDocument()
+        let rectangle = makeRectangle()
+        var changes = 0
+        let subscription = document.objectWillChange.sink { changes += 1 }
+        defer { subscription.cancel() }
+
+        document.add(rectangle)
+        changes = 0
+        document.beginChange()
+        document.update(rectangle.id) { $0 = $0.translated(by: CGVector(dx: 5, dy: 0)) }
+        let changesBeforeEnd = changes
+        document.endChange()
+
+        XCTAssertGreaterThan(changes, changesBeforeEnd)
+        XCTAssertTrue(document.canUndo)
     }
 
     private func makeDocument() -> AnnotationDocument {

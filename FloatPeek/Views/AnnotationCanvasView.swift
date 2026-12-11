@@ -78,6 +78,14 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
     ]
 
     private var interaction: Interaction = .none
+
+    /// ドラッグなどの操作中でないか
+    private var isIdle: Bool {
+        if case .none = interaction {
+            return true
+        }
+        return false
+    }
     private var textField: NSTextField?
     private var documentObservation: AnyCancellable?
 
@@ -266,7 +274,7 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
         if let hit {
             document.selectedID = hit.id
             document.beginChange()
-            interaction = .moving(hit.id, lastPoint: point)
+            interaction = .moving(hit.id, lastPoint: imagePoint(fromView: viewPoint, clamped: true))
             return
         }
 
@@ -293,7 +301,8 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
         case .none:
             return
         case let .moving(id, lastPoint):
-            let point = imagePoint(fromView: viewPoint)
+            // つかんだ点を画像内に留め、注釈が画像の外へ出て見えなく・つかめなくならないようにする
+            let point = imagePoint(fromView: viewPoint, clamped: true)
             let delta = CGVector(dx: point.x - lastPoint.x, dy: point.y - lastPoint.y)
             document.update(id) { $0 = $0.translated(by: delta) }
             interaction = .moving(id, lastPoint: point)
@@ -399,17 +408,33 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate {
             return true
         }
 
-        // 文字入力中のコピーや取り消しは入力欄に任せる
+        if let editor = textField?.currentEditor() as? NSTextView {
+            // 文字を選択していない入力中の ⌘C は、入力を確定して画像をコピーする（Return を挟まずに貼り付けられる）
+            if keyCode == kVK_ANSI_C, modifiers == .command,
+               editor.selectedRange().length == 0, !editor.hasMarkedText() {
+                commitTextEditing()
+                window?.makeFirstResponder(self)
+                onCopy()
+                return true
+            }
+            // それ以外のコピーや取り消しは入力欄に任せる
+            return super.performKeyEquivalent(with: event)
+        }
         guard textField == nil else {
             return super.performKeyEquivalent(with: event)
         }
 
         switch (keyCode, modifiers) {
         case (kVK_ANSI_Z, .command):
-            document.undo()
+            // ドラッグ中に履歴を動かすと、その後の変更が履歴に乗らなくなるため無視する
+            if isIdle {
+                document.undo()
+            }
             return true
         case (kVK_ANSI_Z, [.command, .shift]):
-            document.redo()
+            if isIdle {
+                document.redo()
+            }
             return true
         case (kVK_ANSI_C, .command):
             onCopy()

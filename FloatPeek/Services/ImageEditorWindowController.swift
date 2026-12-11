@@ -23,6 +23,14 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
 
     @discardableResult
     func openEditor(for fileURL: URL) -> Bool {
+        // 編集中の画像をもう一度開いた場合は、注釈を残したままウィンドウを前に出す
+        if let window, window.isVisible,
+           document?.sourceURL.standardizedFileURL == fileURL.standardizedFileURL {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return true
+        }
+
         guard let document = AnnotationDocument(contentsOf: fileURL) else {
             return false
         }
@@ -72,7 +80,13 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
             guard let image = renderedImage(of: document) else {
                 throw AnnotatedImageExportError.renderFailed
             }
-            let savedURL = try AnnotatedImageExporter.save(image, nextTo: document.sourceURL)
+            // 同じ編集中に保存し直したときは、この編集で作ったファイルを上書きして連番を増やさない
+            let savedURL = try AnnotatedImageExporter.save(
+                image,
+                nextTo: document.sourceURL,
+                replacing: document.savedCopyURL
+            )
+            document.savedCopyURL = savedURL
             document.showStatus(localizedFormat("Saved as %@", savedURL.lastPathComponent))
         } catch {
             document.showStatus(localized("Could not save the image."))

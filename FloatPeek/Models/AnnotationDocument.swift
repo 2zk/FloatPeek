@@ -18,6 +18,9 @@ final class AnnotationDocument: ObservableObject {
     @Published var editingTextID: Annotation.ID?
     @Published private(set) var statusMessage: String?
 
+    /// この編集中に ⌘S で作ったファイル。2回目以降の保存はここへ上書きする
+    var savedCopyURL: URL?
+
     private var undoStack: [[Annotation]] = []
     private var redoStack: [[Annotation]] = []
     private var pendingSnapshot: [Annotation]?
@@ -82,17 +85,29 @@ final class AnnotationDocument: ObservableObject {
             return
         }
 
+        // 取り消し履歴は @Published ではないため、Undo / Redo ボタンの状態を更新させる
+        objectWillChange.send()
         undoStack.append(snapshot)
         redoStack.removeAll()
+    }
+
+    /// 1回の操作を取り消し単位にする。文字入力など別のまとまりの途中なら、そのまとまりに含める
+    private func performChange(_ body: () -> Void) {
+        let ownsChange = pendingSnapshot == nil
+        beginChange()
+        body()
+        if ownsChange {
+            endChange()
+        }
     }
 
     // MARK: - 編集
 
     func add(_ annotation: Annotation) {
-        beginChange()
-        annotations.append(annotation)
-        selectedID = annotation.id
-        endChange()
+        performChange {
+            annotations.append(annotation)
+            selectedID = annotation.id
+        }
     }
 
     /// `beginChange()` と `endChange()` の間で使う、取り消し履歴を積まない更新
@@ -121,15 +136,15 @@ final class AnnotationDocument: ObservableObject {
     }
 
     func remove(_ id: Annotation.ID) {
-        beginChange()
-        annotations.removeAll { $0.id == id }
-        if selectedID == id {
-            selectedID = nil
+        performChange {
+            annotations.removeAll { $0.id == id }
+            if selectedID == id {
+                selectedID = nil
+            }
+            if editingTextID == id {
+                editingTextID = nil
+            }
         }
-        if editingTextID == id {
-            editingTextID = nil
-        }
-        endChange()
     }
 
     @discardableResult
@@ -191,12 +206,17 @@ final class AnnotationDocument: ObservableObject {
             return
         }
 
-        beginChange()
-        update(selectedID, transform)
-        endChange()
+        performChange {
+            update(selectedID, transform)
+        }
     }
 
+    /// 取り消し・やり直しの前に、進行中の変更を確定する。空のまま入力中だった注釈は残さない
     private func finishPendingChange() {
+        if let editingTextID,
+           annotation(withID: editingTextID)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+            discardWithinChange(editingTextID)
+        }
         editingTextID = nil
         endChange()
     }

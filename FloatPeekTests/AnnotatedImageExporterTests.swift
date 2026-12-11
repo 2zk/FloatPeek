@@ -79,6 +79,34 @@ final class AnnotatedImageExporterTests: XCTestCase {
         XCTAssertNotNil(NSImage(contentsOf: first))
     }
 
+    func testResaveInSameEditOverwritesOwnCopyOnly() throws {
+        let source = temporaryDirectory.appendingPathComponent("shot.png")
+        try Data("original".utf8).write(to: source)
+        let first = try AnnotatedImageExporter.save(TestImages.solid(width: 10, height: 10), nextTo: source)
+
+        let resaved = try AnnotatedImageExporter.save(
+            TestImages.solid(width: 12, height: 12),
+            nextTo: source,
+            replacing: first
+        )
+
+        XCTAssertEqual(resaved, first)
+        XCTAssertEqual(NSBitmapImageRep(data: try Data(contentsOf: first))?.pixelsWide, 12)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temporaryDirectory.appendingPathComponent("shot-edited-2.png").path))
+    }
+
+    func testResaveCreatesNewFileWhenPreviousCopyWasDeleted() throws {
+        let source = temporaryDirectory.appendingPathComponent("shot.png")
+        try Data("original".utf8).write(to: source)
+        let first = try AnnotatedImageExporter.save(TestImages.solid(width: 10, height: 10), nextTo: source)
+        try FileManager.default.removeItem(at: first)
+
+        let resaved = try AnnotatedImageExporter.save(TestImages.solid(width: 10, height: 10), nextTo: source, replacing: first)
+
+        XCTAssertEqual(resaved.lastPathComponent, "shot-edited.png")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: resaved.path))
+    }
+
     func testCopyToPasteboardWritesPNG() throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("FloatPeekTests-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
