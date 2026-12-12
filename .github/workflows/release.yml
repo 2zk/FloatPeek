@@ -27,6 +27,8 @@ jobs:
         env:
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          SIGNING_CERT_P12_BASE64: ${{ secrets.SIGNING_CERT_P12_BASE64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
@@ -46,6 +48,8 @@ jobs:
           required_variables=(
             HOMEBREW_TAP_GITHUB_TOKEN
             SPARKLE_ED_PRIVATE_KEY
+            SIGNING_CERT_P12_BASE64
+            SIGNING_CERT_PASSWORD
           )
           for variable_name in "${required_variables[@]}"; do
             if [[ -z "${!variable_name:-}" ]]; then
@@ -88,9 +92,42 @@ jobs:
         shell: bash
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
-      - name: ad-hoc 署名のリリースを作成
+      - name: 署名証明書を一時キーチェーンへ読み込む
+        env:
+          SIGNING_CERT_P12_BASE64: ${{ secrets.SIGNING_CERT_P12_BASE64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          keychain_path="$RUNNER_TEMP/floatpeek-signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          certificate_path="$RUNNER_TEMP/floatpeek-signing.p12"
+
+          printf '%s' "$SIGNING_CERT_P12_BASE64" | base64 --decode > "$certificate_path"
+          security create-keychain -p "$keychain_password" "$keychain_path"
+          security set-keychain-settings -lut 3600 "$keychain_path"
+          security unlock-keychain -p "$keychain_password" "$keychain_path"
+          security import "$certificate_path" \
+            -k "$keychain_path" \
+            -P "$SIGNING_CERT_PASSWORD" \
+            -T /usr/bin/codesign
+          security set-key-partition-list \
+            -S apple-tool:,apple: \
+            -s -k "$keychain_password" \
+            "$keychain_path" > /dev/null
+          security list-keychains -d user -s "$keychain_path" $(security list-keychains -d user | tr -d '"')
+          rm -f "$certificate_path"
+
+          if ! security find-identity -p codesigning "$keychain_path" | grep -Fq '"FloatPeek Code Signing"'; then
+            echo "署名証明書 FloatPeek Code Signing を読み込めません。" >&2
+            exit 1
+          fi
+
+      - name: 自己署名証明書でリリースを作成
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          FLOATPEEK_SIGNING_IDENTITY: FloatPeek Code Signing
         run: ./Scripts/build-release.sh "$VERSION"
 
       - name: 手動インストール用DMGを作成

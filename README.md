@@ -56,7 +56,7 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 
 ### 初回起動
 
-配布版はad-hoc署名されており、Appleの公証を受けていません。macOSに起動をブロックされた場合は、ソースと配布元を確認し、FloatPeekを信頼できる場合に限り次の操作を行ってください。
+配布版は自己署名の証明書で署名されており、Appleの公証を受けていません。macOSに起動をブロックされた場合は、ソースと配布元を確認し、FloatPeekを信頼できる場合に限り次の操作を行ってください。
 
 1. `FloatPeek.app`を一度開き、警告を閉じます。
 2. `システム設定`の`プライバシーとセキュリティ`を開きます。
@@ -99,7 +99,7 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 2. ショートカットを押し、ドラッグで範囲を選びます。`Esc` または右クリックで取り消せます。
 3. 撮影した画像は表示中のフォルダ（`スクリーンショット` タブで変更可能）へ保存され、既定ではクリップボードへのコピーと注釈エディタで開くまでを続けて行います。
 
-撮影には macOS の画面収録の許可が必要です。`スクリーンショット` タブの `許可…` からシステム設定を開いて許可し、表示される `終了して再度開く` で FloatPeek を再起動してください。設定画面を開いたままでも再起動できます。配布版は ad-hoc 署名のため、アップデート後に許可をやり直す必要がある場合があります。
+撮影には macOS の画面収録の許可が必要です。`スクリーンショット` タブの `許可…` からシステム設定を開いて許可し、表示される `終了して再度開く` で FloatPeek を再起動してください。設定画面を開いたままでも再起動できます。以前の ad-hoc 署名版から自己署名版へ更新したときだけ、許可をやり直す必要があります。システム設定でオンになっていても撮影できない場合は、`tccutil reset ScreenCapture com.floatpeek.FloatPeek` を実行してから、もう一度許可してください。
 
 ### 画像注釈エディタ
 
@@ -231,7 +231,7 @@ Moving from v1.x to v2.0.0 requires one manual `brew upgrade` or reinstall from 
 
 ### First launch
 
-The distributed app is ad-hoc signed and is not notarized by Apple. If macOS blocks the first launch, only override the warning after checking the source and distribution origin and deciding that you trust FloatPeek.
+The distributed app is signed with a self-signed certificate and is not notarized by Apple. If macOS blocks the first launch, only override the warning after checking the source and distribution origin and deciding that you trust FloatPeek.
 
 1. Try to open `FloatPeek.app` once and close the warning.
 2. Open `System Settings` and select `Privacy & Security`.
@@ -274,7 +274,7 @@ Image and PDF extensions are selected initially; common document extensions are 
 2. Press the shortcut and drag to select an area. Press `Esc` or right-click to cancel.
 3. The image is saved to the visible folder (you can change this in the `Screenshot` tab). By default, it is also copied to the clipboard and opened in the annotation editor.
 
-Capturing requires macOS Screen Recording permission. Click `Allow…` in the `Screenshot` tab to open System Settings, allow FloatPeek, and then click `Quit & Reopen` to restart it. This works even while the Settings window is open. Because the distributed app is ad-hoc signed, you may need to allow it again after an update.
+Capturing requires macOS Screen Recording permission. Click `Allow…` in the `Screenshot` tab to open System Settings, allow FloatPeek, and then click `Quit & Reopen` to restart it. This works even while the Settings window is open. You only need to allow it again once, when updating from an older ad-hoc signed version to the self-signed version. If capturing fails even though FloatPeek is enabled in System Settings, run `tccutil reset ScreenCapture com.floatpeek.FloatPeek` and allow it again.
 
 ### Image annotation editor
 

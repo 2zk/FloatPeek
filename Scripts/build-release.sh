@@ -114,4 +114,4 @@ printf '%s  %s\n' "$archive_sha256" "$archive_name" > "$checksum_path"
 
 echo "配布ファイル: $archive_path"
 echo "SHA-256: $archive_sha256"
-echo "注意: 配布アプリは ad-hoc 署名であり、Apple の公証を受けていません。"
+echo "注意: 配布アプリは Apple の公証を受けていません。"

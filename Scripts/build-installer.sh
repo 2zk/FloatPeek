@@ -74,4 +74,4 @@ printf '%s  %s\n' "$installer_sha256" "$installer_name" >"$checksum_path"
 
 echo "手動インストーラー: $installer_path"
 echo "SHA-256: $installer_sha256"
-echo "注意: 収録アプリは ad-hoc 署名であり、Apple の公証を受けていません。"
+echo "注意: 収録アプリは Apple の公証を受けていません。"

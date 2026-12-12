@@ -28,8 +28,13 @@ sparkle_framework_path="$app_path/Contents/Frameworks/Sparkle.framework"
 codesign --verify --deep --strict --verbose=2 "$app_path"
 
 signature_details="$(codesign -dv --verbose=4 "$app_path" 2>&1)"
-if ! grep -Fq "Signature=adhoc" <<<"$signature_details"; then
-  echo "配布アプリはad-hoc署名である必要があります。" >&2
+if [[ "$FLOATPEEK_SIGNING_IDENTITY" == "-" ]]; then
+  if ! grep -Fq "Signature=adhoc" <<<"$signature_details"; then
+    echo "配布アプリはad-hoc署名である必要があります。" >&2
+    exit 65
+  fi
+elif ! grep -Fxq "Authority=$FLOATPEEK_SIGNING_IDENTITY" <<<"$signature_details"; then
+  echo "配布アプリが指定の証明書で署名されていません: $FLOATPEEK_SIGNING_IDENTITY" >&2
   exit 65
 fi
 

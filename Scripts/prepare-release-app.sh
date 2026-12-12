@@ -68,7 +68,7 @@ for signing_target in "${sparkle_signing_targets[@]}"; do
 
   codesign \
     --force \
-    --sign - \
+    --sign "$FLOATPEEK_SIGNING_IDENTITY" \
     --timestamp=none \
     --preserve-metadata=identifier,entitlements,flags \
     "$signing_target"
@@ -76,7 +76,7 @@ done
 
 codesign \
   --force \
-  --sign - \
+  --sign "$FLOATPEEK_SIGNING_IDENTITY" \
   --timestamp=none \
   --options runtime \
   --entitlements "$entitlements_path" \
