@@ -412,4 +412,35 @@ final class AnnotatedImageExporterTests: XCTestCase {
         XCTAssertEqual(first.lastPathComponent, "Cap 001.jpg")
         XCTAssertEqual(second.lastPathComponent, "Cap 002.jpg")
     }
+
+    // MARK: - 上書き前の元ファイルの確認
+
+    func testSourceIdentityDetectsReplacedRenamedAndDeletedFiles() throws {
+        let source = temporaryDirectory.appendingPathComponent("shot.png")
+        try Data([1, 2, 3]).write(to: source)
+        let opened = SourceFileIdentity.current(of: source)
+        XCTAssertNotNil(opened)
+
+        XCTAssertTrue(ImageEditorSession.canOverwriteSource(
+            openedIdentity: opened,
+            currentIdentity: .current(of: source)
+        ))
+
+        // 同じ名前の新しい撮影で置き換わった（別ファイルの書き込み）
+        try Data([4, 5, 6]).write(to: source, options: .atomic)
+        XCTAssertFalse(ImageEditorSession.canOverwriteSource(
+            openedIdentity: opened,
+            currentIdentity: .current(of: source)
+        ))
+
+        // 名前を変えた・ゴミ箱へ移した
+        let refreshed = SourceFileIdentity.current(of: source)
+        try FileManager.default.moveItem(at: source, to: temporaryDirectory.appendingPathComponent("login.png"))
+        XCTAssertNil(SourceFileIdentity.current(of: source))
+        XCTAssertFalse(ImageEditorSession.canOverwriteSource(
+            openedIdentity: refreshed,
+            currentIdentity: .current(of: source)
+        ))
+        XCTAssertFalse(ImageEditorSession.canOverwriteSource(openedIdentity: nil, currentIdentity: refreshed))
+    }
 }

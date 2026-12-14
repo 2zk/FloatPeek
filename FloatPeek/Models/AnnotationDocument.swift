@@ -21,7 +21,12 @@ final class AnnotationDocument: ObservableObject {
 
     @Published private(set) var annotations: [Annotation] = []
     @Published var selectedID: Annotation.ID?
-    @Published var tool: AnnotationTool = .rectangle
+    /// ツールバーのクリックで替えたときも「もう一度 Esc で破棄」の待ちを解く（キーで替えたときと同じ）
+    @Published var tool: AnnotationTool = .rectangle {
+        didSet {
+            disarmDiscard()
+        }
+    }
     /// 四角・矢印・文字などの色。前回の値を覚える
     @Published private var strokeColor: AnnotationColor
     /// 塗りつぶしの色。隠す用途なので既定は黒にし、線の色とは別に持つ
@@ -35,6 +40,7 @@ final class AnnotationDocument: ObservableObject {
     /// 別名保存の形式。前回選んだ形式を覚える。撮影直後の上書き保存では使わない
     @Published var saveFormat: ScreenshotFileFormat = .png {
         didSet {
+            disarmDiscard()
             if saveFormat != oldValue {
                 onSaveFormatChange?(saveFormat)
             }
@@ -315,6 +321,7 @@ final class AnnotationDocument: ObservableObject {
     }
 
     func setColor(_ color: AnnotationColor) {
+        disarmDiscard()
         if usesFillColor {
             fillColor = color
         } else {
@@ -325,6 +332,7 @@ final class AnnotationDocument: ObservableObject {
     }
 
     func setStrokeWidth(_ strokeWidth: AnnotationStrokeWidth) {
+        disarmDiscard()
         self.strokeWidth = strokeWidth
         onStyleChange?(strokeColor, strokeWidth)
         applyStyleToSelection { $0.strokeWidth = strokeWidth }

@@ -817,7 +817,10 @@ final class SettingsViewModelTests: XCTestCase {
     }
 
     func testSettingsPanesWrapAroundInBothDirections() {
-        XCTAssertEqual(SettingsPane.allCases, [.general, .display, .screenshot, .clipboard, .updates])
+        XCTAssertEqual(
+            SettingsPane.allCases,
+            [.general, .display, .screenshot, .clipboard, .clipboardList, .updates]
+        )
         XCTAssertEqual(SettingsPane.general.next, .display)
         XCTAssertEqual(SettingsPane.updates.next, .general)
         XCTAssertEqual(SettingsPane.general.previous, .updates)
@@ -939,6 +942,26 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertEqual(reloaded.clipboardTextHistoryLimit, 30)
         XCTAssertEqual(reloaded.clipboardImageHistoryLimit, 1)
         XCTAssertEqual(context.viewModel.clipboardImageHistoryLimit, 1)
+    }
+
+    func testClipboardHistoryOptionsAreSavedClampedOnlyOnSave() {
+        let context = makeContext()
+        context.viewModel.clipboardHistoryOptions.pastesAfterChoosing = false
+        context.viewModel.clipboardHistoryOptions.sortOrder = .copied
+        context.viewModel.clipboardHistoryOptions.inlineItemCount = 500
+        context.viewModel.clipboardHistoryOptions.clearsPeriodically = true
+        context.viewModel.clipboardHistoryOptions.clearInterval = .sixHours
+
+        XCTAssertTrue(context.appPreferences.clipboardHistoryOptions.pastesAfterChoosing, "保存するまで反映しない")
+        XCTAssertTrue(context.viewModel.save())
+
+        let reloaded = AppPreferences(userDefaults: context.preferences).clipboardHistoryOptions
+        XCTAssertFalse(reloaded.pastesAfterChoosing)
+        XCTAssertEqual(reloaded.sortOrder, .copied)
+        XCTAssertEqual(reloaded.inlineItemCount, 100)
+        XCTAssertTrue(reloaded.clearsPeriodically)
+        XCTAssertEqual(reloaded.clearInterval, .sixHours)
+        XCTAssertEqual(context.viewModel.clipboardHistoryOptions.inlineItemCount, 100, "下書きも範囲内に戻す")
     }
 
     private func makeContext(

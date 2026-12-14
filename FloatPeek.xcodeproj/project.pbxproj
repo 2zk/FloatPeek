@@ -20,6 +20,7 @@
 		9A0000062C39000100A00001 /* ImageEditorWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000062C39000100A00001 /* ImageEditorWindowController.swift */; };
 		9A0000142C39000100A00001 /* SettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000142C39000100A00001 /* SettingsWindowController.swift */; };
 		9A0000202C39000100A00001 /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000202C39000100A00001 /* ClipboardHistory.swift */; };
+		9A0000302C39000100A00001 /* ClipboardHistoryOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000302C39000100A00001 /* ClipboardHistoryOptions.swift */; };
 		9A0000212C39000100A00001 /* ClipboardMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000212C39000100A00001 /* ClipboardMonitor.swift */; };
 		9A0000222C39000100A00001 /* ClipboardPaster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000222C39000100A00001 /* ClipboardPaster.swift */; };
 		9A0000232C39000100A00001 /* CaretLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000232C39000100A00001 /* CaretLocator.swift */; };
@@ -109,6 +110,7 @@
 		9B0000062C39000100A00001 /* ImageEditorWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageEditorWindowController.swift; sourceTree = "<group>"; };
 		9B0000142C39000100A00001 /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowController.swift; sourceTree = "<group>"; };
 		9B0000202C39000100A00001 /* ClipboardHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistory.swift; sourceTree = "<group>"; };
+		9B0000302C39000100A00001 /* ClipboardHistoryOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryOptions.swift; sourceTree = "<group>"; };
 		9B0000212C39000100A00001 /* ClipboardMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardMonitor.swift; sourceTree = "<group>"; };
 		9B0000222C39000100A00001 /* ClipboardPaster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardPaster.swift; sourceTree = "<group>"; };
 		9B0000232C39000100A00001 /* CaretLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaretLocator.swift; sourceTree = "<group>"; };
@@ -240,6 +242,7 @@
 				95B574632C39000100A00001 /* AppSettings.swift */,
 				A10000022C39000100A00001 /* AppPreferences.swift */,
 				9B0000202C39000100A00001 /* ClipboardHistory.swift */,
+				9B0000302C39000100A00001 /* ClipboardHistoryOptions.swift */,
 				A10000042C39000100A00001 /* KeyboardShortcut.swift */,
 				C10000022C39000100A00001 /* AppEnvironment.swift */,
 				B10000022C39000100A00001 /* Localization.swift */,
@@ -496,6 +499,7 @@
 				9A0000222C39000100A00001 /* ClipboardPaster.swift in Sources */,
 				9A0000212C39000100A00001 /* ClipboardMonitor.swift in Sources */,
 				9A0000202C39000100A00001 /* ClipboardHistory.swift in Sources */,
+				9A0000302C39000100A00001 /* ClipboardHistoryOptions.swift in Sources */,
 				9A0000072C39000100A00001 /* AnnotationCanvasView.swift in Sources */,
 				9A00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift in Sources */,
 				9A0000082C39000100A00001 /* ImageEditorView.swift in Sources */,

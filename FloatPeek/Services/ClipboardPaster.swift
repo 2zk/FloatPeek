@@ -45,30 +45,44 @@ final class ClipboardPaster {
     private let monitor: ClipboardMonitor
     private let accessibility: AccessibilityPermissionProviding
     private let sendPasteKey: @MainActor () -> Void
+    /// 「選択後に自動でペースト」。オフならクリップボードへ戻すだけにする
+    private let pastesAfterChoosing: @MainActor () -> Bool
 
     init(
         pasteboard: NSPasteboard = .general,
         store: ClipboardHistoryStore = .shared,
         monitor: ClipboardMonitor = .shared,
         accessibility: AccessibilityPermissionProviding = SystemAccessibilityPermission(),
-        sendPasteKey: @escaping @MainActor () -> Void = ClipboardPaster.postCommandV
+        sendPasteKey: @escaping @MainActor () -> Void = ClipboardPaster.postCommandV,
+        pastesAfterChoosing: @escaping @MainActor () -> Bool = {
+            AppPreferences.shared.clipboardHistoryOptions.pastesAfterChoosing
+        }
     ) {
         self.pasteboard = pasteboard
         self.store = store
         self.monitor = monitor
         self.accessibility = accessibility
         self.sendPasteKey = sendPasteKey
+        self.pastesAfterChoosing = pastesAfterChoosing
     }
 
     /// ポップアップを閉じてから呼ぶ。キー入力が元のアプリへ戻るよう、⌘V は少し待ってから送る
     @discardableResult
     func paste(_ item: ClipboardHistoryItem) -> Result {
+        // まだ記録していないコピーがあれば先に記録する。書き戻しで変更回数を上書きすると、そのコピーを取りこぼす
+        if monitor.isRunning {
+            monitor.checkForChanges()
+        }
         guard write(item) else {
             return .failed
         }
         monitor.ignoreCurrentChange()
-        store.moveToTop(item)
+        store.recordUse(of: item)
 
+        // 自動で貼り付けない設定なら、アクセシビリティの許可も求めない
+        guard pastesAfterChoosing() else {
+            return .copiedOnly
+        }
         guard accessibility.isTrusted() else {
             accessibility.requestPermission()
             return .copiedOnly

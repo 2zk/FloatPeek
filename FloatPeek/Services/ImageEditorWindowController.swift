@@ -23,6 +23,31 @@ extension ImageEditing {
     }
 }
 
+/// 開いた元ファイルが今も同じファイルかを見分ける印。
+/// 名前を変えた・ゴミ箱へ移した・同じ名前の新しい撮影で置き換わった、などを ⌘S の上書きの前に見つける
+struct SourceFileIdentity: Equatable {
+    /// ファイルシステム上のファイルの番号。置き換え（別ファイルの書き込み）で変わる
+    let resourceIdentifier: NSObject
+    /// ほかのアプリがその場で書き換えたときに変わる
+    let modificationDate: Date?
+
+    /// ファイルがなければ nil
+    static func current(of url: URL) -> SourceFileIdentity? {
+        var url = url
+        // URL は属性をキャッシュするので、毎回読み直す
+        url.removeAllCachedResourceValues()
+        guard let values = try? url.resourceValues(forKeys: [.fileResourceIdentifierKey, .contentModificationDateKey]),
+              let identifier = values.fileResourceIdentifier as? NSObject else {
+            return nil
+        }
+        return SourceFileIdentity(resourceIdentifier: identifier, modificationDate: values.contentModificationDate)
+    }
+
+    static func == (lhs: SourceFileIdentity, rhs: SourceFileIdentity) -> Bool {
+        lhs.resourceIdentifier.isEqual(rhs.resourceIdentifier) && lhs.modificationDate == rhs.modificationDate
+    }
+}
+
 /// 画像を開くときに、開いているエディタをどう扱うか
 enum ImageEditorOpenDecision: Equatable {
     /// 新しいウィンドウで開く
@@ -76,8 +101,11 @@ final class ImageEditorWindowController: NSObject, ImageEditing {
         saveMode: ImageEditorSaveMode,
         openURLs: [URL]
     ) -> ImageEditorOpenDecision {
-        let target = url.standardizedFileURL
-        guard let index = openURLs.lastIndex(where: { $0.standardizedFileURL == target }) else {
+        // 保存先の設定とフォルダタブでパスの書き方（シンボリックリンク経由など）が違っても、同じ画像とみなす
+        let target = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard let index = openURLs.lastIndex(where: {
+            $0.standardizedFileURL.resolvingSymlinksInPath() == target
+        }) else {
             return .openNew
         }
         // 編集中の画像をもう一度開いた場合は、注釈を残したまま前に出す。
@@ -165,6 +193,8 @@ final class ImageEditorWindowController: NSObject, ImageEditing {
             replacedSession = session
         }
 
+        // 読み込む前に印を取る。読み込みの途中で置き換わっても、上書きの前に気づける
+        let sourceIdentity = SourceFileIdentity.current(of: fileURL)
         guard let document = AnnotationDocument(
             contentsOf: fileURL,
             color: preferences.annotationColor,
@@ -188,7 +218,7 @@ final class ImageEditorWindowController: NSObject, ImageEditing {
         let previousFrame = (replacedSession ?? sessions.last)?.window.frame
         replacedSession?.closeWithoutConfirmation()
 
-        let session = ImageEditorSession(document: document) { [weak self] closedSession in
+        let session = ImageEditorSession(document: document, sourceIdentity: sourceIdentity) { [weak self] closedSession in
             self?.sessions.removeAll { $0 === closedSession }
         }
         session.place(previousFrame: previousFrame, isReplacing: replacedSession != nil)
@@ -230,10 +260,19 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
     /// 撮影時にクリップボードへ入れた元画像の変更回数。保存時にまだ同じなら注釈入りへ差し替える。
     /// 塗りつぶしで隠して保存したのに、隠す前の画像を貼ってしまうのを防ぐ
     var capturedClipboardChangeCount: Int?
+    /// 撮影時の元画像を、クリップボード履歴から外し済みか
+    private var hasForgottenCapturedOriginal = false
+    /// 開いたとき（と前回上書きしたとき）の元ファイルの印。上書きの前に今の印と比べる
+    private var sourceIdentity: SourceFileIdentity?
     private let onClose: (ImageEditorSession) -> Void
 
-    init(document: AnnotationDocument, onClose: @escaping (ImageEditorSession) -> Void) {
+    init(
+        document: AnnotationDocument,
+        sourceIdentity: SourceFileIdentity?,
+        onClose: @escaping (ImageEditorSession) -> Void
+    ) {
         self.document = document
+        self.sourceIdentity = sourceIdentity
         self.onClose = onClose
         self.window = Self.makeWindow()
         super.init()
@@ -328,12 +367,14 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
     @discardableResult
     func copyToClipboard() -> Bool {
         commitTextInput()
+        let capturedOriginal = capturedOriginalOnClipboard()
         guard let image = renderedImage(),
               AnnotatedImageExporter.copyToPasteboard(image, dpi: document.sourceDPI) else {
             document.showStatus(localized("Could not copy the image."))
             return false
         }
 
+        forgetFromClipboardHistory(capturedOriginal)
         document.markExported()
         // 以後の保存でも、クリップボードの画像を最新の注釈に合わせる
         if capturedClipboardChangeCount != nil {
@@ -360,15 +401,29 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
             }
 
             let savedURL: URL
+            var sourceChanged = false
+            if document.saveMode == .overwriteSource,
+               !Self.canOverwriteSource(openedIdentity: sourceIdentity, currentIdentity: .current(of: document.sourceURL)) {
+                // 開いたあとに元ファイルが名前の変更・削除・置き換えに遭っていたら、上書きせず別名で保存する
+                document.markSourceReplaced()
+                sourceChanged = true
+            }
+
             if document.saveMode == .overwriteSource,
                AnnotatedImageExporter.fileFormat(forExtension: document.sourceURL.pathExtension) != nil {
                 try AnnotatedImageExporter.overwrite(image, at: document.sourceURL, dpi: document.sourceDPI)
                 savedURL = document.sourceURL
-                // 撮影時にコピーした元画像がまだクリップボードにあれば、注釈入りに差し替える
+                // 上書きでファイルの番号が変わるので、次の上書きに備えて印を取り直す
+                sourceIdentity = .current(of: document.sourceURL)
+                // 撮影時にコピーした元画像がまだクリップボードにあれば、注釈入りに差し替え、履歴からも外す
                 if let count = capturedClipboardChangeCount,
-                   NSPasteboard.general.changeCount == count,
-                   AnnotatedImageExporter.copyToPasteboard(image, dpi: document.sourceDPI) {
-                    capturedClipboardChangeCount = NSPasteboard.general.changeCount
+                   NSPasteboard.general.changeCount == count {
+                    // 元画像は、まだ外していなければ差し替える前に取っておく（⌘C 済みなら nil）
+                    let capturedOriginal = capturedOriginalOnClipboard()
+                    if AnnotatedImageExporter.copyToPasteboard(image, dpi: document.sourceDPI) {
+                        capturedClipboardChangeCount = NSPasteboard.general.changeCount
+                        forgetFromClipboardHistory(capturedOriginal)
+                    }
                 }
             } else {
                 // 同じ編集中に保存し直したときは、この編集で作ったファイルを上書きして連番を増やさない
@@ -382,7 +437,10 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
                 document.savedCopyURL = savedURL
             }
             document.markExported()
-            document.showStatus(localizedFormat("Saved as %@", savedURL.lastPathComponent))
+            document.showStatus(localizedFormat(
+                sourceChanged ? "The original file was changed, so saved as %@" : "Saved as %@",
+                savedURL.lastPathComponent
+            ))
         } catch {
             showSaveError(error, folderURL: destinationFolder)
         }
@@ -390,6 +448,40 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
 
     func close() {
         window.performClose(nil)
+    }
+
+    /// 開いたときの元ファイルが、今もそのまま残っているときだけ上書きしてよい
+    static func canOverwriteSource(
+        openedIdentity: SourceFileIdentity?,
+        currentIdentity: SourceFileIdentity?
+    ) -> Bool {
+        guard let openedIdentity, let currentIdentity else {
+            return false
+        }
+        return openedIdentity == currentIdentity
+    }
+
+    /// 撮影時にクリップボードへ入れた元画像がまだ載っていれば、そのデータ。
+    /// 注釈入りに差し替える前に取っておき、クリップボード履歴から同じ画像を外すのに使う
+    private func capturedOriginalOnClipboard() -> Data? {
+        let pasteboard = NSPasteboard.general
+        guard !hasForgottenCapturedOriginal,
+              let count = capturedClipboardChangeCount,
+              pasteboard.changeCount == count else {
+            return nil
+        }
+        return pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff)
+    }
+
+    /// 塗りつぶして隠したのに、隠す前の撮影画像を履歴から貼れてしまわないよう外す
+    private func forgetFromClipboardHistory(_ capturedOriginal: Data?) {
+        guard let capturedOriginal else {
+            return
+        }
+        hasForgottenCapturedOriginal = true
+        Task {
+            await ClipboardHistoryStore.shared.forgetImage(matching: capturedOriginal)
+        }
     }
 
     /// 未コピーの注釈があっても確かめずに閉じる。確認を済ませたあとの置き換えで使う

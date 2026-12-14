@@ -14,12 +14,15 @@ cask "floatpeek" do
   app "FloatPeek.app"
 
   zap trash: [
+    "~/Library/Application Support/FloatPeek",
+    "~/Library/Caches/com.floatpeek.FloatPeek",
+    "~/Library/HTTPStorages/com.floatpeek.FloatPeek",
     "~/Library/Preferences/com.floatpeek.FloatPeek.plist",
     "~/Library/Saved Application State/com.floatpeek.FloatPeek.savedState",
   ]
 
   caveats <<~EOS
-    FloatPeek is ad-hoc signed and has not been notarized by Apple.
+    FloatPeek is signed with a self-signed certificate and has not been notarized by Apple.
     If macOS blocks the first launch:
       1. Try to open FloatPeek once.
       2. Open System Settings > Privacy & Security.

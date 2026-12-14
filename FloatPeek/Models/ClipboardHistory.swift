@@ -101,6 +101,10 @@ final class ClipboardHistoryStore: ObservableObject {
     @Published private(set) var imageClips: [ImageClip] = []
     private(set) var textLimit = ClipboardHistoryStore.defaultTextLimit
     private(set) var imageLimit = ClipboardHistoryStore.defaultImageLimit
+    /// 同じ内容をもう一度コピーしたときの扱い
+    var duplicateHandling: ClipboardDuplicateHandling = .moveToTop
+    /// 履歴から貼り付けた項目を先頭へ移すか
+    var sortOrder: ClipboardHistorySortOrder = .lastUsed
 
     let directory: URL
     let imagesDirectory: URL
@@ -144,7 +148,7 @@ final class ClipboardHistoryStore: ObservableObject {
 
     // MARK: - 追加
 
-    /// 空白だけのものと長すぎるものは記録しない。同じテキストは先頭へ移す
+    /// 空白だけのものと長すぎるものは記録しない。同じテキストの扱いは `duplicateHandling` に従う
     func addText(_ text: String, date: Date = Date()) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               text.utf16.count <= Self.maximumTextLength else {
@@ -152,27 +156,44 @@ final class ClipboardHistoryStore: ObservableObject {
         }
 
         if let index = textClips.firstIndex(where: { $0.text == text }) {
-            var clip = textClips.remove(at: index)
-            clip.copiedAt = date
-            textClips.insert(clip, at: 0)
-        } else {
-            textClips.insert(TextClip(id: UUID(), text: text, copiedAt: date), at: 0)
-            if textClips.count > textLimit {
-                textClips.removeLast(textClips.count - textLimit)
+            switch duplicateHandling {
+            case .ignore:
+                return
+            case .moveToTop:
+                var clip = textClips.remove(at: index)
+                clip.copiedAt = date
+                textClips.insert(clip, at: 0)
+                saveTextClips()
+                return
+            case .keepBoth:
+                break
             }
+        }
+
+        textClips.insert(TextClip(id: UUID(), text: text, copiedAt: date), at: 0)
+        if textClips.count > textLimit {
+            textClips.removeLast(textClips.count - textLimit)
         }
         saveTextClips()
     }
 
-    /// 同じ画像（PNG のハッシュが同じ）はファイルを書かずに先頭へ移す。書き込みに失敗したら記録しない
+    /// 同じ画像（PNG のハッシュが同じ）の扱いは `duplicateHandling` に従う。
+    /// 別の項目として残すときは、消すときに互いを巻き込まないようファイルも別にする。書き込みに失敗したら記録しない
     @discardableResult
     func addImage(_ image: PreparedClipboardImage, date: Date = Date()) -> Bool {
         if let index = imageClips.firstIndex(where: { $0.sha256 == image.sha256 }) {
-            var clip = imageClips.remove(at: index)
-            clip.copiedAt = date
-            imageClips.insert(clip, at: 0)
-            saveImageClips()
-            return true
+            switch duplicateHandling {
+            case .ignore:
+                return true
+            case .moveToTop:
+                var clip = imageClips.remove(at: index)
+                clip.copiedAt = date
+                imageClips.insert(clip, at: 0)
+                saveImageClips()
+                return true
+            case .keepBoth:
+                break
+            }
         }
 
         let id = UUID()
@@ -200,7 +221,15 @@ final class ClipboardHistoryStore: ObservableObject {
 
     // MARK: - 並べ替え・削除
 
-    /// 履歴から貼り付けた項目を、Clipy と同じく先頭へ移す
+    /// 履歴から貼り付けた。並び順が「最終使用日」なら先頭へ移す
+    func recordUse(of item: ClipboardHistoryItem, date: Date = Date()) {
+        guard sortOrder == .lastUsed else {
+            return
+        }
+        moveToTop(item, date: date)
+    }
+
+    /// 項目を先頭へ移し、日時を新しくする
     func moveToTop(_ item: ClipboardHistoryItem, date: Date = Date()) {
         switch item {
         case .text(let clip):
@@ -231,6 +260,20 @@ final class ClipboardHistoryStore: ObservableObject {
             imageClips.removeAll { $0.id == clip.id }
             try? fileManager.removeItem(at: imageURL(for: clip))
             saveImageClips()
+        }
+    }
+
+    /// クリップボードに載っていた画像（PNG / TIFF のデータ）と同じ画像を、履歴からすべて外す。
+    /// 記録時と同じ変換でハッシュを求めるので、変換はメインスレッド外で行う
+    func forgetImage(matching data: Data) async {
+        let prepared = await Task.detached(priority: .utility) {
+            PreparedClipboardImage.prepare(from: data)
+        }.value
+        guard let prepared else {
+            return
+        }
+        for clip in imageClips where clip.sha256 == prepared.sha256 {
+            remove(.image(clip))
         }
     }
 

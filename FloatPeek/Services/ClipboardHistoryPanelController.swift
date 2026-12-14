@@ -56,6 +56,11 @@ final class ClipboardHistoryPanelController: NSObject, NSWindowDelegate {
         let anchor = CaretLocator.anchorRect()
         let panel = panel ?? makePanel()
         self.panel = panel
+        // 0.5 秒ごとの確認を待たずに、直前のコピーを一覧へ入れておく
+        if ClipboardMonitor.shared.isRunning {
+            ClipboardMonitor.shared.checkForChanges()
+        }
+        viewModel.options = AppPreferences.shared.clipboardHistoryOptions
         viewModel.prepareForDisplay()
 
         let screen = CaretLocator.screen(containing: anchor)
@@ -107,6 +112,8 @@ final class ClipboardHistoryPanelController: NSObject, NSWindowDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
+        // FloatPeek はアクティブにならないので、ツールチップを出すにはこれが要る
+        panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.delegate = self
         panel.keyHandler = { [weak self] event in
             guard let self, let key = ClipboardHistoryKey.key(for: event) else {

@@ -810,6 +810,28 @@ final class AnnotationEditorBehaviorTests: XCTestCase {
         XCTAssertFalse(document.isDiscardArmed)
     }
 
+    func testToolbarChangesDisarmDiscard() {
+        let document = makeDocument()
+        document.add(makeRectangle())
+        document.selectedID = nil
+
+        XCTAssertFalse(document.confirmDiscardIfNeeded())
+        document.tool = .arrow
+        XCTAssertFalse(document.isDiscardArmed, "ツールバーでツールを替えたら待ちを解く")
+
+        XCTAssertFalse(document.confirmDiscardIfNeeded())
+        document.setStrokeWidth(.thick)
+        XCTAssertFalse(document.isDiscardArmed, "選択なしで太さを替えたときも解く")
+
+        XCTAssertFalse(document.confirmDiscardIfNeeded())
+        document.setColor(.blue)
+        XCTAssertFalse(document.isDiscardArmed)
+
+        XCTAssertFalse(document.confirmDiscardIfNeeded())
+        document.saveFormat = .jpeg
+        XCTAssertFalse(document.isDiscardArmed)
+    }
+
     // MARK: - 文字入力の取り消し
 
     func testCancelNewTextRemovesItWithoutUndoStep() {
@@ -1079,6 +1101,27 @@ final class AnnotationEditorBehaviorTests: XCTestCase {
                 openURLs: openURLs
             ),
             .bringToFront(1)
+        )
+    }
+
+    func testOpenDecisionTreatsSymlinkedPathAsSameImage() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OpenDecision-\(UUID().uuidString)", isDirectory: true)
+        let realFolder = directory.appendingPathComponent("real", isDirectory: true)
+        let linkFolder = directory.appendingPathComponent("link", isDirectory: true)
+        try FileManager.default.createDirectory(at: realFolder, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: linkFolder, withDestinationURL: realFolder)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let realFile = realFolder.appendingPathComponent("shot.png")
+        try Data([0]).write(to: realFile)
+
+        XCTAssertEqual(
+            ImageEditorWindowController.openDecision(
+                for: linkFolder.appendingPathComponent("shot.png"),
+                saveMode: .overwriteSource,
+                openURLs: [realFile]
+            ),
+            .replace(0)
         )
     }
 

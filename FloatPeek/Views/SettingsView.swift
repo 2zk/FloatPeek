@@ -146,7 +146,23 @@ struct SettingsView: View {
                 clipboardHistorySection
                 clipboardShortcutSection
                 accessibilitySection
+                clipboardBehaviorSection
                 clipboardLimitSection
+                clipboardAutoClearSection
+            }
+        case .clipboardList:
+            scrollablePane {
+                if !viewModel.clipboardHistoryEnabled {
+                    caption(localization.localized("Turn on the clipboard history in the Clipboard tab."))
+                }
+                Group {
+                    clipboardListLayoutSection
+                    clipboardListItemsSection
+                    clipboardListClearSection
+                    clipboardListToolTipSection
+                    clipboardListPreviewSection
+                }
+                .disabled(!viewModel.clipboardHistoryEnabled)
             }
         case .updates:
             scrollablePane {
@@ -667,6 +683,248 @@ struct SettingsView: View {
         }
     }
 
+    private var clipboardBehaviorSection: some View {
+        settingsGroup("Behavior") {
+            Toggle(
+                localization.localized("Paste automatically after choosing an item"),
+                isOn: $viewModel.clipboardHistoryOptions.pastesAfterChoosing
+            )
+            .toggleStyle(.checkbox)
+            caption(localization.localized("When off, the chosen item is only copied to the clipboard."))
+
+            Picker(
+                localization.localized("History order"),
+                selection: $viewModel.clipboardHistoryOptions.sortOrder
+            ) {
+                ForEach(ClipboardHistorySortOrder.allCases) { order in
+                    Text(localization.localized(order.titleKey)).tag(order)
+                }
+            }
+            .fixedSize()
+            caption(localization.localized(
+                "Last Used moves items you paste from the history to the top. Date Copied keeps the order in which they were copied."
+            ))
+
+            Toggle(
+                localization.localized("Record content that is already in the history"),
+                isOn: $viewModel.clipboardHistoryOptions.recordsDuplicates
+            )
+            .toggleStyle(.checkbox)
+            Toggle(
+                localization.localized("Remove the older copy and replace it"),
+                isOn: $viewModel.clipboardHistoryOptions.replacesDuplicates
+            )
+            .toggleStyle(.checkbox)
+            .padding(.leading, 20)
+            .disabled(!viewModel.clipboardHistoryOptions.recordsDuplicates)
+        }
+        .disabled(!viewModel.clipboardHistoryEnabled)
+    }
+
+    private var clipboardAutoClearSection: some View {
+        settingsGroup("Automatic Clearing") {
+            Toggle(
+                localization.localized("Clear history when FloatPeek quits"),
+                isOn: $viewModel.clipboardHistoryOptions.clearsOnQuit
+            )
+            .toggleStyle(.checkbox)
+
+            HStack(spacing: 8) {
+                Toggle(
+                    localization.localized("Clear history periodically"),
+                    isOn: $viewModel.clipboardHistoryOptions.clearsPeriodically
+                )
+                .toggleStyle(.checkbox)
+
+                Picker(
+                    localization.localized("Interval"),
+                    selection: $viewModel.clipboardHistoryOptions.clearInterval
+                ) {
+                    ForEach(ClipboardHistoryClearInterval.allCases) { interval in
+                        Text(localization.localized(interval.titleKey)).tag(interval)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .disabled(!viewModel.clipboardHistoryOptions.clearsPeriodically)
+            }
+            caption(localization.localized(
+                "While FloatPeek is running, the whole history is cleared at the chosen interval."
+            ))
+        }
+        .disabled(!viewModel.clipboardHistoryEnabled)
+    }
+
+    private var clipboardListLayoutSection: some View {
+        settingsGroup("Layout") {
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+                GridRow {
+                    Text(localization.localized("Items at the top level"))
+                    integerField(
+                        $viewModel.clipboardHistoryOptions.inlineItemCount,
+                        in: ClipboardHistoryOptions.inlineItemCountRange,
+                        label: "Items at the top level",
+                        unit: "items"
+                    )
+                }
+                GridRow {
+                    Text(localization.localized("Items per folder"))
+                    integerField(
+                        $viewModel.clipboardHistoryOptions.folderItemCount,
+                        in: ClipboardHistoryOptions.folderItemCountRange,
+                        label: "Items per folder",
+                        unit: "items"
+                    )
+                }
+                GridRow {
+                    Text(localization.localized("Maximum title length"))
+                    integerField(
+                        $viewModel.clipboardHistoryOptions.maximumTitleLength,
+                        in: ClipboardHistoryOptions.titleLengthRange,
+                        label: "Maximum title length",
+                        unit: "characters"
+                    )
+                }
+            }
+            caption(localization.localized(
+                "Items beyond the top level are grouped into folders. Set it to 0 to put every item in a folder."
+            ))
+        }
+    }
+
+    private var clipboardListItemsSection: some View {
+        settingsGroup("Items") {
+            Toggle(
+                localization.localized("Show icons"),
+                isOn: $viewModel.clipboardHistoryOptions.showsIcons
+            )
+            .toggleStyle(.checkbox)
+            Toggle(
+                localization.localized("Show numbers before items"),
+                isOn: $viewModel.clipboardHistoryOptions.showsNumbers
+            )
+            .toggleStyle(.checkbox)
+            Toggle(
+                localization.localized("Start numbering at 0"),
+                isOn: $viewModel.clipboardHistoryOptions.numbersStartAtZero
+            )
+            .toggleStyle(.checkbox)
+            .padding(.leading, 20)
+            .disabled(!viewModel.clipboardHistoryOptions.showsNumbers)
+            Toggle(
+                localization.localized("Choose items with number keys"),
+                isOn: $viewModel.clipboardHistoryOptions.usesNumberKeys
+            )
+            .toggleStyle(.checkbox)
+            Toggle(
+                localization.localized("Select the first item when the history opens"),
+                isOn: $viewModel.clipboardHistoryOptions.selectsFirstItemOnOpen
+            )
+            .toggleStyle(.checkbox)
+            caption(localization.localized("When off, press ↑ to move to the last item."))
+        }
+    }
+
+    private var clipboardListClearSection: some View {
+        settingsGroup("Clear History") {
+            Toggle(
+                localization.localized("Show “Clear History” at the end of the list"),
+                isOn: $viewModel.clipboardHistoryOptions.showsClearHistoryItem
+            )
+            .toggleStyle(.checkbox)
+            Toggle(
+                localization.localized("Ask before clearing the history"),
+                isOn: $viewModel.clipboardHistoryOptions.confirmsBeforeClearing
+            )
+            .toggleStyle(.checkbox)
+            .padding(.leading, 20)
+            .disabled(!viewModel.clipboardHistoryOptions.showsClearHistoryItem)
+        }
+    }
+
+    private var clipboardListToolTipSection: some View {
+        settingsGroup("Tooltips") {
+            Toggle(
+                localization.localized("Show the full text in a tooltip"),
+                isOn: $viewModel.clipboardHistoryOptions.showsToolTips
+            )
+            .toggleStyle(.checkbox)
+            HStack(spacing: 8) {
+                Text(localization.localized("Maximum length"))
+                integerField(
+                    $viewModel.clipboardHistoryOptions.maximumToolTipLength,
+                    in: ClipboardHistoryOptions.toolTipLengthRange,
+                    step: 50,
+                    label: "Maximum length",
+                    unit: "characters"
+                )
+            }
+            .padding(.leading, 20)
+            .disabled(!viewModel.clipboardHistoryOptions.showsToolTips)
+        }
+    }
+
+    private var clipboardListPreviewSection: some View {
+        settingsGroup("Previews") {
+            Toggle(
+                localization.localized("Show image previews"),
+                isOn: $viewModel.clipboardHistoryOptions.showsImagePreviews
+            )
+            .toggleStyle(.checkbox)
+            HStack(spacing: 16) {
+                HStack(spacing: 8) {
+                    Text(localization.localized("Width"))
+                    integerField(
+                        $viewModel.clipboardHistoryOptions.imagePreviewWidth,
+                        in: ClipboardHistoryOptions.imagePreviewWidthRange,
+                        step: 4,
+                        label: "Width",
+                        unit: "px"
+                    )
+                }
+                HStack(spacing: 8) {
+                    Text(localization.localized("Height"))
+                    integerField(
+                        $viewModel.clipboardHistoryOptions.imagePreviewHeight,
+                        in: ClipboardHistoryOptions.imagePreviewHeightRange,
+                        step: 4,
+                        label: "Height",
+                        unit: "px"
+                    )
+                }
+            }
+            .padding(.leading, 20)
+            .disabled(!viewModel.clipboardHistoryOptions.showsImagePreviews)
+
+            Toggle(
+                localization.localized("Show color code previews"),
+                isOn: $viewModel.clipboardHistoryOptions.showsColorCodePreviews
+            )
+            .toggleStyle(.checkbox)
+            caption(localization.localized("Text such as #FF8800 is shown with a color swatch."))
+        }
+    }
+
+    /// 数値の入力欄と増減ボタン。範囲外の値は保存するときに範囲内へ収める
+    private func integerField(
+        _ value: Binding<Int>,
+        in range: ClosedRange<Int>,
+        step: Int = 1,
+        label: String,
+        unit: String
+    ) -> some View {
+        HStack(spacing: 4) {
+            TextField(localization.localized(label), value: value, format: .number.grouping(.never))
+                .labelsHidden()
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 56)
+            Stepper(localization.localized(label), value: value, in: range, step: step)
+                .labelsHidden()
+            Text(localization.localized(unit))
+        }
+    }
+
     private var actionButtons: some View {
         HStack {
             Spacer()
@@ -761,7 +1019,8 @@ private struct SettingsPaneBar: View {
                     .minimumScaleFactor(0.8)
             }
             .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-            .frame(width: 100, height: 48)
+            // 6 つのタブが設定画面の幅（640pt）に収まるようにする
+            .frame(width: 96, height: 48)
             .background {
                 RoundedRectangle(cornerRadius: 6)
                     .fill(isSelected ? Color.primary.opacity(0.1) : Color.clear)

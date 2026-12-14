@@ -33,6 +33,69 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(store.textClips[0].copiedAt, Date(timeIntervalSince1970: 3))
     }
 
+    func testIgnoringDuplicatesKeepsHistoryAsIs() throws {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.duplicateHandling = .ignore
+        store.addText("first", date: Date(timeIntervalSince1970: 1))
+        store.addText("second", date: Date(timeIntervalSince1970: 2))
+        store.addText("first", date: Date(timeIntervalSince1970: 3))
+        let red = try preparedImage(color: .red)
+        XCTAssertTrue(store.addImage(red))
+        XCTAssertTrue(store.addImage(try preparedImage(color: .green)))
+        XCTAssertTrue(store.addImage(red))
+
+        XCTAssertEqual(store.textClips.map(\.text), ["second", "first"])
+        XCTAssertEqual(store.textClips[1].copiedAt, Date(timeIntervalSince1970: 1))
+        XCTAssertEqual(store.imageClips.count, 2)
+        XCTAssertNotEqual(store.imageClips[0].sha256, red.sha256)
+    }
+
+    func testKeepingDuplicatesAddsSeparateItemsWithSeparateFiles() throws {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.duplicateHandling = .keepBoth
+        store.addText("same")
+        store.addText("same")
+        let red = try preparedImage(color: .red)
+        XCTAssertTrue(store.addImage(red))
+        XCTAssertTrue(store.addImage(red))
+
+        XCTAssertEqual(store.textClips.map(\.text), ["same", "same"])
+        XCTAssertNotEqual(store.textClips[0].id, store.textClips[1].id)
+        XCTAssertEqual(store.imageClips.count, 2)
+        XCTAssertEqual(imageFileCount(), 2)
+
+        store.remove(.image(store.imageClips[0]))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.imageURL(for: store.imageClips[0]).path), "残した方のファイルは消さない")
+    }
+
+    func testRecordingUseMovesToTopOnlyWhenSortedByLastUsed() {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("older")
+        store.addText("newer")
+
+        store.sortOrder = .copied
+        store.recordUse(of: .text(store.textClips[1]))
+        XCTAssertEqual(store.textClips.map(\.text), ["newer", "older"])
+
+        store.sortOrder = .lastUsed
+        store.recordUse(of: .text(store.textClips[1]))
+        XCTAssertEqual(store.textClips.map(\.text), ["older", "newer"])
+    }
+
+    func testForgettingImageRemovesEveryCopyOfIt() async throws {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.duplicateHandling = .keepBoth
+        let redData = try imageData(color: .red)
+        XCTAssertTrue(store.addImage(try preparedImage(color: .red)))
+        XCTAssertTrue(store.addImage(try preparedImage(color: .green)))
+        XCTAssertTrue(store.addImage(try preparedImage(color: .red)))
+
+        await store.forgetImage(matching: redData)
+
+        XCTAssertEqual(store.imageClips.map(\.sha256), [try preparedImage(color: .green).sha256])
+        XCTAssertEqual(imageFileCount(), 1)
+    }
+
     func testBlankTextIsNotRecorded() {
         let store = ClipboardHistoryStore(directory: directory)
         store.addText("  \n\t")
@@ -189,7 +252,8 @@ final class ClipboardHistoryTests: XCTestCase {
             store: store,
             monitor: monitor,
             accessibility: permission,
-            sendPasteKey: { pasteKeyCount += 1 }
+            sendPasteKey: { pasteKeyCount += 1 },
+            pastesAfterChoosing: { true }
         )
 
         let older = ClipboardHistoryItem.text(store.textClips[1])
@@ -203,6 +267,28 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(pasteKeyCount, 0)
     }
 
+    func testPasteWithoutAutoPasteOnlyCopiesWithoutAskingForPermission() {
+        let pasteboard = makePasteboard()
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("only")
+        let permission = TestAccessibilityPermission(isTrusted: true)
+        var pasteKeyCount = 0
+        let paster = ClipboardPaster(
+            pasteboard: pasteboard,
+            store: store,
+            monitor: ClipboardMonitor(pasteboard: pasteboard, store: store),
+            accessibility: permission,
+            sendPasteKey: { pasteKeyCount += 1 },
+            pastesAfterChoosing: { false }
+        )
+
+        XCTAssertEqual(paster.paste(.text(store.textClips[0])), .copiedOnly)
+
+        XCTAssertEqual(pasteboard.string(forType: .string), "only")
+        XCTAssertEqual(permission.requestCount, 0)
+        XCTAssertEqual(pasteKeyCount, 0)
+    }
+
     func testPasteWithAccessibilitySendsPasteKey() throws {
         let pasteboard = makePasteboard()
         let store = ClipboardHistoryStore(directory: directory)
@@ -213,7 +299,8 @@ final class ClipboardHistoryTests: XCTestCase {
             store: store,
             monitor: ClipboardMonitor(pasteboard: pasteboard, store: store),
             accessibility: TestAccessibilityPermission(isTrusted: true),
-            sendPasteKey: { sentPasteKey.fulfill() }
+            sendPasteKey: { sentPasteKey.fulfill() },
+            pastesAfterChoosing: { true }
         )
 
         XCTAssertEqual(paster.paste(.image(store.imageClips[0])), .pasted)
@@ -280,14 +367,89 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertNil(ClipboardHistoryKey.key(for: try keyEvent(kVK_ANSI_A)))
     }
 
+    func testRepeatedActionKeysAreIgnoredButArrowsRepeat() throws {
+        XCTAssertEqual(ClipboardHistoryKey.key(for: try keyEvent(kVK_Return, isARepeat: true)), .ignoredRepeat)
+        XCTAssertEqual(ClipboardHistoryKey.key(for: try keyEvent(kVK_ANSI_1, isARepeat: true)), .ignoredRepeat)
+        XCTAssertEqual(
+            ClipboardHistoryKey.key(for: try keyEvent(kVK_Delete, modifiers: .command, isARepeat: true)),
+            .ignoredRepeat
+        )
+        XCTAssertEqual(ClipboardHistoryKey.key(for: try keyEvent(kVK_DownArrow, isARepeat: true)), .down)
+        XCTAssertNil(ClipboardHistoryKey.key(for: try keyEvent(kVK_ANSI_A, isARepeat: true)))
+    }
+
+    func testHoldingReturnDoesNotSkipClearConfirmation() {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("a")
+        let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: InMemoryPreferences())
+        viewModel.prepareForDisplay()
+        viewModel.handle(.down)
+
+        viewModel.handle(.choose)
+        viewModel.handle(.ignoredRepeat)
+
+        XCTAssertTrue(viewModel.isConfirmingClear)
+        XCTAssertEqual(store.textClips.count, 1, "長押しのリピートでは消さない")
+    }
+
+    func testSelectionFollowsItemWhenHistoryChangesWhileOpen() throws {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("a")
+        store.addText("b")
+        store.addText("c")
+        let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: InMemoryPreferences())
+        viewModel.prepareForDisplay()
+        viewModel.handle(.down)
+        let selected = viewModel.selectedItem
+        XCTAssertEqual(selected, .text(store.textClips[1]))
+
+        store.addText("late copy")
+        drainMainRunLoop()
+        XCTAssertEqual(viewModel.selectedItem, selected, "遅れて届いたコピーで別の項目へずれない")
+
+        store.remove(.text(store.textClips[3]))
+        store.remove(try XCTUnwrap(selected))
+        drainMainRunLoop()
+        XCTAssertNotNil(viewModel.selectedItem, "選んでいた項目が消えても「履歴を消去」の行へは移さない")
+    }
+
+    func testOpeningPanelOrPastingRecordsPendingCopyFirst() {
+        let pasteboard = makePasteboard()
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("older")
+        let monitor = ClipboardMonitor(pasteboard: pasteboard, store: store)
+        monitor.start()
+        defer { monitor.stop() }
+        let paster = ClipboardPaster(
+            pasteboard: pasteboard,
+            store: store,
+            monitor: monitor,
+            accessibility: TestAccessibilityPermission(isTrusted: true),
+            sendPasteKey: {},
+            pastesAfterChoosing: { false }
+        )
+
+        // 0.5 秒ごとの確認より前に、別のアプリで新しくコピーした
+        pasteboard.clearContents()
+        pasteboard.setString("just copied", forType: .string)
+        paster.paste(.text(store.textClips[0]))
+
+        XCTAssertTrue(store.textClips.contains { $0.text == "just copied" }, "書き戻しで取りこぼさない")
+        XCTAssertEqual(pasteboard.string(forType: .string), "older")
+    }
+
     func testViewModelMovesSelectionSwitchesTabsAndChooses() {
         let store = ClipboardHistoryStore(directory: directory)
         store.addText("a")
         store.addText("b")
         let preferences = InMemoryPreferences()
-        let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: preferences)
+        var options = ClipboardHistoryOptions()
+        options.showsClearHistoryItem = false
+        let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: preferences, options: options)
         var chosen: [ClipboardHistoryItem] = []
         viewModel.onChoose = { chosen.append($0) }
+        viewModel.prepareForDisplay()
+        XCTAssertEqual(viewModel.selectedIndex, 0, "開いたときは先頭を選ぶ")
 
         viewModel.handle(.down)
         viewModel.handle(.down)
@@ -298,7 +460,7 @@ final class ClipboardHistoryTests: XCTestCase {
 
         viewModel.handle(.switchKind(forward: true))
         XCTAssertEqual(viewModel.kind, .image)
-        XCTAssertEqual(viewModel.selectedIndex, 0)
+        XCTAssertNil(viewModel.selectedIndex, "空のタブでは何も選ばない")
         XCTAssertEqual(AppSettings.loadClipboardHistoryLastKind(from: preferences), .image)
         viewModel.handle(.choose)
         XCTAssertEqual(chosen.count, 2, "空のタブでは何も選ばない")
@@ -309,15 +471,281 @@ final class ClipboardHistoryTests: XCTestCase {
         store.addText("a")
         store.addText("b")
         let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: InMemoryPreferences())
+        viewModel.prepareForDisplay()
         viewModel.handle(.down)
 
         viewModel.handle(.delete)
 
         XCTAssertEqual(store.textClips.map(\.text), ["b"])
-        XCTAssertEqual(viewModel.selectedIndex, 0)
+        XCTAssertEqual(viewModel.selectedIndex, 0, "「履歴を消去」の行ではなく、残った項目を選ぶ")
+    }
+
+    func testSelectionStartsEmptyWhenOptionIsOffAndUpMovesToLastRow() {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("a")
+        store.addText("b")
+        var options = ClipboardHistoryOptions()
+        options.selectsFirstItemOnOpen = false
+        let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: InMemoryPreferences(), options: options)
+
+        viewModel.prepareForDisplay()
+        XCTAssertNil(viewModel.selectedIndex)
+        viewModel.handle(.up)
+
+        XCTAssertEqual(viewModel.selectedRow, .clearHistory, "一番下の行へ移る")
+    }
+
+    func testFoldersOpenAndCloseWithArrowKeysAndFallBackToTabSwitching() {
+        let store = ClipboardHistoryStore(directory: directory)
+        for index in 0..<5 {
+            store.addText("item \(index)")
+        }
+        var options = ClipboardHistoryOptions()
+        options.inlineItemCount = 2
+        options.folderItemCount = 2
+        let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: InMemoryPreferences(), options: options)
+        viewModel.prepareForDisplay()
+
+        viewModel.handle(.down)
+        viewModel.handle(.down)
+        XCTAssertEqual(viewModel.selectedRow, .folder(range: 2..<4, isExpanded: false))
+
+        viewModel.handle(.right)
+        XCTAssertEqual(viewModel.selectedRow, .folder(range: 2..<4, isExpanded: true))
+        viewModel.handle(.down)
+        XCTAssertEqual(viewModel.selectedItem, .text(store.textClips[2]))
+
+        viewModel.handle(.left)
+        XCTAssertEqual(viewModel.selectedRow, .folder(range: 2..<4, isExpanded: false), "中の項目からもフォルダを閉じる")
+
+        viewModel.handle(.choose)
+        XCTAssertEqual(viewModel.expandedFolderStarts, [2], "Return でも開く")
+
+        viewModel.handle(.up)
+        viewModel.handle(.right)
+        XCTAssertEqual(viewModel.kind, .image, "フォルダ以外では → でタブを切り替える")
+        XCTAssertTrue(viewModel.expandedFolderStarts.isEmpty, "タブを替えたらフォルダを閉じる")
+    }
+
+    func testNumberKeysFollowOptions() {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("a")
+        store.addText("b")
+        var options = ClipboardHistoryOptions()
+        options.numbersStartAtZero = true
+        let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: InMemoryPreferences(), options: options)
+        var chosen: [ClipboardHistoryItem] = []
+        viewModel.onChoose = { chosen.append($0) }
+
+        viewModel.handle(.number(0))
+        XCTAssertEqual(chosen, [.text(store.textClips[0])], "0 から数える")
+
+        viewModel.options.usesNumberKeys = false
+        XCTAssertTrue(viewModel.handle(.number(1)), "使わない設定でもキーはパネルで止める")
+        XCTAssertEqual(chosen.count, 1)
+    }
+
+    func testClearHistoryAsksFirstThenClearsEverythingAndCloses() throws {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("a")
+        XCTAssertTrue(store.addImage(try preparedImage(color: .red)))
+        let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: InMemoryPreferences())
+        var closeCount = 0
+        viewModel.onClose = { closeCount += 1 }
+        viewModel.prepareForDisplay()
+
+        viewModel.handle(.down)
+        XCTAssertEqual(viewModel.selectedRow, .clearHistory)
+        viewModel.handle(.choose)
+        XCTAssertTrue(viewModel.isConfirmingClear)
+        viewModel.handle(.close)
+        XCTAssertFalse(viewModel.isConfirmingClear, "esc は確認だけを閉じる")
+        XCTAssertEqual(closeCount, 0)
+        XCTAssertEqual(store.textClips.count, 1)
+
+        viewModel.handle(.choose)
+        viewModel.handle(.choose)
+        XCTAssertTrue(store.textClips.isEmpty)
+        XCTAssertTrue(store.imageClips.isEmpty, "画像の履歴も消す")
+        XCTAssertEqual(closeCount, 1)
+    }
+
+    func testClearHistoryWithoutConfirmationClearsImmediately() {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("a")
+        var options = ClipboardHistoryOptions()
+        options.confirmsBeforeClearing = false
+        let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: InMemoryPreferences(), options: options)
+
+        viewModel.activate(.clearHistory)
+
+        XCTAssertFalse(viewModel.isConfirmingClear)
+        XCTAssertTrue(store.textClips.isEmpty)
+    }
+
+    // MARK: - 一覧の行
+
+    func testRowsGroupItemsBeyondTopLevelIntoFolders() {
+        let items = makeTextItems(count: 25)
+
+        let rows = ClipboardHistoryRow.rows(
+            for: items,
+            inlineCount: 10,
+            folderSize: 10,
+            expandedFolderStarts: [20],
+            includesClearHistory: true
+        )
+
+        XCTAssertEqual(rows.count, 10 + 1 + 1 + 5 + 1)
+        XCTAssertEqual(rows[9], .item(items[9], index: 9, isInFolder: false))
+        XCTAssertEqual(rows[10], .folder(range: 10..<20, isExpanded: false))
+        XCTAssertEqual(rows[11], .folder(range: 20..<25, isExpanded: true))
+        XCTAssertEqual(rows[12], .item(items[20], index: 20, isInFolder: true))
+        XCTAssertEqual(rows.last, .clearHistory)
+    }
+
+    func testZeroTopLevelItemsPutsEverythingInFoldersAndEmptyListHasNoClearRow() {
+        let rows = ClipboardHistoryRow.rows(
+            for: makeTextItems(count: 3),
+            inlineCount: 0,
+            folderSize: 2,
+            expandedFolderStarts: [],
+            includesClearHistory: false
+        )
+
+        XCTAssertEqual(rows, [.folder(range: 0..<2, isExpanded: false), .folder(range: 2..<3, isExpanded: false)])
+        XCTAssertTrue(ClipboardHistoryRow.rows(
+            for: [],
+            inlineCount: 10,
+            folderSize: 10,
+            expandedFolderStarts: [],
+            includesClearHistory: true
+        ).isEmpty)
+    }
+
+    // MARK: - 設定
+
+    func testOptionsAreSavedClampedAndUnknownValuesFallBackToDefaults() {
+        let preferences = InMemoryPreferences()
+        var options = ClipboardHistoryOptions()
+        options.recordsDuplicates = false
+        options.folderItemCount = 0
+        options.imagePreviewWidth = 1_000
+        options.numbersStartAtZero = true
+        options.save(to: preferences)
+
+        let loaded = ClipboardHistoryOptions.load(from: preferences)
+        XCTAssertEqual(loaded.duplicateHandling, .ignore)
+        XCTAssertEqual(loaded.folderItemCount, 1)
+        XCTAssertEqual(loaded.imagePreviewWidth, 280)
+        XCTAssertTrue(loaded.numbersStartAtZero)
+
+        preferences.set("unknown", forKey: "clipboardHistorySortOrder")
+        preferences.set(7, forKey: "clipboardHistoryClearIntervalMinutes")
+        let fallback = ClipboardHistoryOptions.load(from: preferences)
+        XCTAssertEqual(fallback.sortOrder, .lastUsed)
+        XCTAssertEqual(fallback.clearInterval, .oneHour)
+        XCTAssertEqual(ClipboardHistoryOptions.load(from: InMemoryPreferences()), ClipboardHistoryOptions())
+    }
+
+    func testDuplicateHandlingFollowsBothCheckboxes() {
+        var options = ClipboardHistoryOptions()
+        XCTAssertEqual(options.duplicateHandling, .moveToTop)
+        options.replacesDuplicates = false
+        XCTAssertEqual(options.duplicateHandling, .keepBoth)
+        options.recordsDuplicates = false
+        XCTAssertEqual(options.duplicateHandling, .ignore)
+    }
+
+    func testNumberLabelsAndKeysFollowStartingNumber() {
+        var options = ClipboardHistoryOptions()
+        XCTAssertEqual(options.numberLabel(forIndex: 0), "1")
+        XCTAssertEqual(options.itemIndex(forNumberKey: 1), 0)
+        XCTAssertNil(options.itemIndex(forNumberKey: 0))
+        XCTAssertEqual(options.folderTitle(for: 10..<20), "11 – 20")
+
+        options.numbersStartAtZero = true
+        XCTAssertEqual(options.numberLabel(forIndex: 0), "0")
+        XCTAssertEqual(options.itemIndex(forNumberKey: 0), 0)
+        XCTAssertEqual(options.folderTitle(for: 10..<20), "10 – 19")
+
+        options.showsNumbers = false
+        options.usesNumberKeys = false
+        XCTAssertNil(options.numberLabel(forIndex: 0))
+        XCTAssertNil(options.itemIndex(forNumberKey: 3))
+        XCTAssertNil(options.numberKeyRangeLabel)
+    }
+
+    func testTitleAndToolTipAreTruncated() {
+        var options = ClipboardHistoryOptions()
+        options.maximumTitleLength = 5
+        options.maximumToolTipLength = 8
+        let clip = TextClip(id: UUID(), text: "こんにちは世界\nhello", copiedAt: Date())
+
+        XCTAssertEqual(options.title(for: clip), "こんにちは…")
+        XCTAssertEqual(options.toolTip(for: clip), "こんにちは世界\n…")
+        XCTAssertEqual(options.title(for: TextClip(id: UUID(), text: "short", copiedAt: Date())), "short")
+
+        options.showsToolTips = false
+        XCTAssertNil(options.toolTip(for: clip))
+    }
+
+    func testColorCodesAreRecognizedOnlyWithHash() throws {
+        let orange = try XCTUnwrap(ClipboardColorCode(text: " #FF8800\n"))
+        XCTAssertEqual(orange.red, 1)
+        XCTAssertEqual(orange.green, Double(0x88) / 255, accuracy: 0.0001)
+        XCTAssertEqual(orange.blue, 0)
+        XCTAssertEqual(try XCTUnwrap(ClipboardColorCode(text: "#0f0")).green, 1)
+        XCTAssertEqual(try XCTUnwrap(ClipboardColorCode(text: "#00000080")).alpha, Double(0x80) / 255, accuracy: 0.0001)
+
+        XCTAssertNil(ClipboardColorCode(text: "facade"), "# のない英単語は色にしない")
+        XCTAssertNil(ClipboardColorCode(text: "#GGGGGG"))
+        XCTAssertNil(ClipboardColorCode(text: "#12345"))
+        XCTAssertNil(ClipboardColorCode(text: "color: #FF8800"))
+    }
+
+    func testControllerAppliesOptionsToStoreAndSchedulesClearing() {
+        let preferences = AppPreferences(userDefaults: InMemoryPreferences())
+        let store = ClipboardHistoryStore(directory: directory)
+        let monitor = ClipboardMonitor(pasteboard: makePasteboard(), store: store)
+        let controller = ClipboardHistoryController()
+        controller.start(preferences: preferences, monitor: monitor, store: store)
+        defer {
+            monitor.stop()
+            var options = preferences.clipboardHistoryOptions
+            options.clearsPeriodically = false
+            preferences.setClipboardHistoryOptions(options)
+        }
+        XCTAssertFalse(controller.isClearingPeriodically)
+
+        var options = preferences.clipboardHistoryOptions
+        options.recordsDuplicates = false
+        options.sortOrder = .copied
+        options.clearsPeriodically = true
+        options.clearsOnQuit = true
+        preferences.setClipboardHistoryOptions(options)
+
+        XCTAssertEqual(store.duplicateHandling, .ignore)
+        XCTAssertEqual(store.sortOrder, .copied)
+        XCTAssertTrue(controller.isClearingPeriodically)
+
+        store.addText("secret")
+        controller.clearOnQuitIfNeeded(preferences: preferences, store: store)
+        XCTAssertTrue(store.textClips.isEmpty, "終了時に消す設定なら消す")
     }
 
     // MARK: - Helpers
+
+    /// 履歴の変更のあとに RunLoop.main で行う処理（選択の選び直し）を済ませる
+    private func drainMainRunLoop() {
+        let drained = expectation(description: "RunLoop.main の処理を済ませる")
+        RunLoop.main.perform { drained.fulfill() }
+        wait(for: [drained], timeout: 1)
+    }
+
+    private func makeTextItems(count: Int) -> [ClipboardHistoryItem] {
+        (0..<count).map { .text(TextClip(id: UUID(), text: "item \($0)", copiedAt: Date())) }
+    }
 
     private func makePasteboard() -> NSPasteboard {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("FloatPeekTests-\(UUID().uuidString)"))
@@ -326,6 +754,11 @@ final class ClipboardHistoryTests: XCTestCase {
     }
 
     private func preparedImage(color: NSColor) throws -> PreparedClipboardImage {
+        try XCTUnwrap(PreparedClipboardImage.prepare(from: try imageData(color: color)))
+    }
+
+    /// クリップボードに載るのと同じ TIFF のデータ
+    private func imageData(color: NSColor) throws -> Data {
         let bitmap = try XCTUnwrap(NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: 4,
@@ -347,8 +780,7 @@ final class ClipboardHistoryTests: XCTestCase {
             pixels[index * 4 + 2] = UInt8(rgb.blueComponent * 255)
             pixels[index * 4 + 3] = 255
         }
-        let tiffData = try XCTUnwrap(bitmap.tiffRepresentation)
-        return try XCTUnwrap(PreparedClipboardImage.prepare(from: tiffData))
+        return try XCTUnwrap(bitmap.tiffRepresentation)
     }
 
     /// images フォルダがなければ 0
@@ -356,7 +788,11 @@ final class ClipboardHistoryTests: XCTestCase {
         (try? FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent("images").path))?.count ?? 0
     }
 
-    private func keyEvent(_ keyCode: Int, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
+    private func keyEvent(
+        _ keyCode: Int,
+        modifiers: NSEvent.ModifierFlags = [],
+        isARepeat: Bool = false
+    ) throws -> NSEvent {
         try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
@@ -366,7 +802,7 @@ final class ClipboardHistoryTests: XCTestCase {
             context: nil,
             characters: "",
             charactersIgnoringModifiers: "",
-            isARepeat: false,
+            isARepeat: isARepeat,
             keyCode: UInt16(keyCode)
         ))
     }

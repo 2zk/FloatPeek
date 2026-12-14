@@ -30,6 +30,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case display
     case screenshot
     case clipboard
+    case clipboardList
     case updates
 
     var id: String { rawValue }
@@ -58,6 +59,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
             return "Screenshot"
         case .clipboard:
             return "Clipboard"
+        case .clipboardList:
+            return "History List"
         case .updates:
             return "Updates"
         }
@@ -73,6 +76,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
             return "camera.viewfinder"
         case .clipboard:
             return "list.clipboard"
+        case .clipboardList:
+            return "list.bullet.rectangle"
         case .updates:
             return "arrow.triangle.2.circlepath"
         }
@@ -114,6 +119,7 @@ final class SettingsViewModel: ObservableObject {
     }
     @Published var clipboardTextHistoryLimit: Int
     @Published var clipboardImageHistoryLimit: Int
+    @Published var clipboardHistoryOptions: ClipboardHistoryOptions
     @Published private(set) var hasAccessibilityPermission: Bool
     @Published private(set) var clipboardErrorMessage: String?
     /// ショートカットの記録欄が記録中か。記録中は Ctrl+Tab などのキーを記録欄へ渡す
@@ -189,6 +195,7 @@ final class SettingsViewModel: ObservableObject {
         clipboardHistoryShortcut = preferences.clipboardHistoryShortcut
         clipboardTextHistoryLimit = preferences.clipboardTextHistoryLimit
         clipboardImageHistoryLimit = preferences.clipboardImageHistoryLimit
+        clipboardHistoryOptions = preferences.clipboardHistoryOptions
         hasAccessibilityPermission = accessibilityPermission.isTrusted()
         hasScreenCapturePermission = screenCapturePermission.hasPermission()
         automaticallyChecksForUpdates = updateSettings.automaticallyChecksForUpdates
@@ -488,6 +495,8 @@ final class SettingsViewModel: ObservableObject {
         preferences.setClipboardHistoryLimits(text: clipboardTextHistoryLimit, image: clipboardImageHistoryLimit)
         clipboardTextHistoryLimit = preferences.clipboardTextHistoryLimit
         clipboardImageHistoryLimit = preferences.clipboardImageHistoryLimit
+        preferences.setClipboardHistoryOptions(clipboardHistoryOptions)
+        clipboardHistoryOptions = preferences.clipboardHistoryOptions
         // 空欄で保存したときは既定の書式が欄に戻る
         screenshotFileNameTemplate = preferences.screenshotFileNameTemplate
         localization.language = language

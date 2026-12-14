@@ -138,6 +138,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateCancel
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        guard !AppEnvironment.isRunningTests else {
+            return
+        }
+        ClipboardHistoryController.shared.clearOnQuitIfNeeded()
+    }
+
     /// Dock アイコンのクリックなどで再度開かれたとき、隠しているウィンドウを表示する
     func applicationShouldHandleReopen(
         _ sender: NSApplication,

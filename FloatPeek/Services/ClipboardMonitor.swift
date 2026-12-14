@@ -119,12 +119,18 @@ final class ClipboardMonitor {
     }
 }
 
-/// 設定に合わせて記録の開始・停止と上限を切り替える
+/// 設定に合わせて記録の開始・停止、上限、重複の扱い、定期削除を切り替える
 @MainActor
 final class ClipboardHistoryController {
     static let shared = ClipboardHistoryController()
 
     private var cancellables: Set<AnyCancellable> = []
+    private var clearTimer: Timer?
+
+    /// 定期削除のタイマーが動いているか
+    var isClearingPeriodically: Bool {
+        clearTimer != nil
+    }
 
     func start(
         preferences: AppPreferences = .shared,
@@ -155,5 +161,55 @@ final class ClipboardHistoryController {
                 }
             }
             .store(in: &cancellables)
+
+        preferences.$clipboardHistoryOptions
+            .sink { options in
+                MainActor.assumeIsolated {
+                    store.duplicateHandling = options.duplicateHandling
+                    store.sortOrder = options.sortOrder
+                }
+            }
+            .store(in: &cancellables)
+
+        // 間隔は保存し直すたびではなく、オン・オフか間隔を変えたときだけ数え直す
+        preferences.$clipboardHistoryOptions
+            .map { options -> ClipboardHistoryClearInterval? in
+                options.clearsPeriodically ? options.clearInterval : nil
+            }
+            .removeDuplicates()
+            .sink { [weak self] interval in
+                MainActor.assumeIsolated {
+                    self?.scheduleClearing(every: interval, store: store)
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    /// 終了時に履歴を消す設定なら消す。アプリの終了処理から呼ぶ
+    func clearOnQuitIfNeeded(
+        preferences: AppPreferences = .shared,
+        store: ClipboardHistoryStore = .shared
+    ) {
+        if preferences.clipboardHistoryOptions.clearsOnQuit {
+            store.removeAll()
+        }
+    }
+
+    /// 起動中、指定した間隔で履歴全体を消す。nil なら止める
+    private func scheduleClearing(every interval: ClipboardHistoryClearInterval?, store: ClipboardHistoryStore) {
+        clearTimer?.invalidate()
+        clearTimer = nil
+        guard let interval else {
+            return
+        }
+
+        let timer = Timer(timeInterval: interval.timeInterval, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                store.removeAll()
+            }
+        }
+        timer.tolerance = min(interval.timeInterval / 10, 60)
+        RunLoop.main.add(timer, forMode: .common)
+        clearTimer = timer
     }
 }
