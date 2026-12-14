@@ -17,7 +17,7 @@ final class AnnotationDocument: ObservableObject {
     /// 元画像の DPI。書き出しでも同じ値を書き込み、貼り付け先での大きさを保つ
     let sourceDPI: CGFloat?
     /// ⌘S の保存方法。撮影直後の画像は元ファイルを上書きする
-    let saveMode: ImageEditorSaveMode
+    @Published private(set) var saveMode: ImageEditorSaveMode
 
     @Published private(set) var annotations: [Annotation] = []
     @Published var selectedID: Annotation.ID?
@@ -171,6 +171,15 @@ final class AnnotationDocument: ObservableObject {
         if isDiscardArmed {
             isDiscardArmed = false
         }
+    }
+
+    /// 元ファイルが同じ名前の新しい撮影で置き換わったか。置き換わった画像は、同じ画像として前に出さない
+    private(set) var isSourceReplaced = false
+
+    /// 元ファイルが同じ名前の新しい撮影で置き換わったときに呼ぶ。以後の ⌘S は別名で保存し、新しい撮影を上書きしない
+    func markSourceReplaced() {
+        isSourceReplaced = true
+        saveMode = .editedCopy
     }
 
     // MARK: - 下部の案内

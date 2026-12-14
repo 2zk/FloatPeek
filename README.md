@@ -133,7 +133,7 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 | `⌘↩` | コピーしてエディタを閉じる |
 | `⌘S` | 元画像と同じフォルダへ `元名-edited.png` として保存。下部の `PNG` / `JPEG` で形式を選べ、JPEG は `元名-edited.jpg` になります。元の画像は上書きしません |
 
-撮影直後に開いた画像だけは、`⌘S` で撮影したファイルそのものを上書き保存します。コピーも保存もしていない注釈があるときは、`Esc` を2回押すと破棄して閉じます。
+撮影直後に開いた画像だけは、`⌘S` で撮影したファイルそのものを上書き保存します。コピーも保存もしていない注釈があるときは、`Esc` を2回押すと破棄して閉じます。画像ごとに別のウィンドウで開くので、複数の画像を並べて編集できます。
 
 上部の QR コードボタンを押すと、画像に写った QR コードを読み取り、ダイアログに文字列を表示します。`⌘C` で全文（範囲を選んでいればその部分）をコピーし、`Esc` で閉じます。自動ではクリップボードへコピーしません。
 
@@ -308,7 +308,7 @@ Switch colors with `1`–`5` (red, yellow, blue, green, black). Press `Delete` t
 | `⌘↩` | Copy and close the editor |
 | `⌘S` | Save `name-edited.png` next to the original. Choose `PNG` or `JPEG` at the bottom; JPEG saves `name-edited.jpg`. The original image is never overwritten |
 
-Only an image opened right after a capture is overwritten in place by `⌘S`. If there are annotations you have not copied or saved, press `Esc` twice to discard them and close.
+Only an image opened right after a capture is overwritten in place by `⌘S`. If there are annotations you have not copied or saved, press `Esc` twice to discard them and close. Each image opens in its own window, so you can edit several images side by side.
 
 Click the QR code button in the toolbar to read QR codes in the image and show their text in a dialog. Press `⌘C` to copy all of it (or just the selected part), and `Esc` to close. Nothing is copied to the clipboard automatically.
 

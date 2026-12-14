@@ -99,6 +99,29 @@ final class UpdateManagerTests: XCTestCase {
         )
     }
 
+    func testRelaunchSkipsQuitConfirmationOnlyWhileTerminating() {
+        var flagDuringTermination: Bool?
+        let scheduler = ImmediateRelaunchScheduler()
+        let delegate = SparkleUpdateLifecycleDelegate(
+            dismissSettings: {},
+            endAttachedSheets: {},
+            hasAttachedSheets: { false },
+            schedule: scheduler.schedule,
+            requestApplicationTermination: {
+                flagDuringTermination = SparkleUpdateLifecycleDelegate.isTerminatingWithoutConfirmation
+            }
+        )
+
+        delegate.requestTerminationForRelaunch()
+        // Sparkle がすぐ終了を求めても確認を出さないよう、待つ前から立っている
+        XCTAssertTrue(SparkleUpdateLifecycleDelegate.isTerminatingWithoutConfirmation)
+
+        scheduler.runAll()
+        XCTAssertEqual(flagDuringTermination, true)
+        // 終了が取りやめになって戻ってきたら、次の ⌘Q では確かめる
+        XCTAssertFalse(SparkleUpdateLifecycleDelegate.isTerminatingWithoutConfirmation)
+    }
+
     func testUpdateRelaunchWaitsUntilSheetIsGone() {
         var remainingSheetChecks = 2
         var terminationCount = 0

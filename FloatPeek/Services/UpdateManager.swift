@@ -152,6 +152,8 @@ final class SparkleUpdateLifecycleDelegate: NSObject, SPUUpdaterDelegate {
     /// シートが残っていた場合に終了要求を待つ間隔と回数
     static let sheetRetryInterval: TimeInterval = 0.2
     static let maxSheetRetries = 10
+    /// 更新後の再起動や外部からの終了要求で終了中か。終了前の確認を出さずに終了させるために使う
+    private(set) static var isTerminatingWithoutConfirmation = false
 
     private let dismissSettings: () -> Void
     private let endAttachedSheets: () -> Void
@@ -192,6 +194,8 @@ final class SparkleUpdateLifecycleDelegate: NSObject, SPUUpdaterDelegate {
     /// シートが開いていると AppKit が終了を中止するため、閉じてから終了を要求する。
     /// 更新後の再起動のほか、システム設定の「終了して再度開く」などの外部からの終了要求でも使う
     func requestTerminationForRelaunch() {
+        // Sparkle がこの直後に自分で終了を求めても確認を出さないよう、最初に立てる
+        Self.isTerminatingWithoutConfirmation = true
         dismissSettings()
         endAttachedSheets()
         schedule(0) { [weak self] in
@@ -221,6 +225,8 @@ final class SparkleUpdateLifecycleDelegate: NSObject, SPUUpdaterDelegate {
 
         guard hasAttachedSheets(), remainingRetries > 0 else {
             requestApplicationTermination()
+            // 終了すればここへは戻らない。戻ったときは終了が取りやめになったので、次の ⌘Q では確かめる
+            Self.isTerminatingWithoutConfirmation = false
             return
         }
 

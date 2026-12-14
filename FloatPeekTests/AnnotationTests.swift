@@ -1048,6 +1048,104 @@ final class AnnotationEditorBehaviorTests: XCTestCase {
         XCTAssertEqual(ImageEditorWindowController.windowLevel(appIsActive: false), .normal)
     }
 
+    func testOpenDecisionOpensNewWindowForAnotherImage() {
+        let openURLs = [URL(fileURLWithPath: "/tmp/a.png")]
+
+        XCTAssertEqual(
+            ImageEditorWindowController.openDecision(
+                for: URL(fileURLWithPath: "/tmp/b.png"),
+                saveMode: .editedCopy,
+                openURLs: openURLs
+            ),
+            .openNew
+        )
+        XCTAssertEqual(
+            ImageEditorWindowController.openDecision(
+                for: URL(fileURLWithPath: "/tmp/b.png"),
+                saveMode: .overwriteSource,
+                openURLs: openURLs
+            ),
+            .openNew
+        )
+    }
+
+    func testOpenDecisionBringsSameImageToFront() {
+        let openURLs = [URL(fileURLWithPath: "/tmp/a.png"), URL(fileURLWithPath: "/tmp/b.png")]
+
+        XCTAssertEqual(
+            ImageEditorWindowController.openDecision(
+                for: URL(fileURLWithPath: "/tmp/./b.png"),
+                saveMode: .editedCopy,
+                openURLs: openURLs
+            ),
+            .bringToFront(1)
+        )
+    }
+
+    func testOpenDecisionReplacesSameCaptureFile() {
+        let openURLs = [URL(fileURLWithPath: "/tmp/a.png"), URL(fileURLWithPath: "/tmp/b.png")]
+
+        XCTAssertEqual(
+            ImageEditorWindowController.openDecision(
+                for: URL(fileURLWithPath: "/tmp/a.png"),
+                saveMode: .overwriteSource,
+                openURLs: openURLs
+            ),
+            .replace(0)
+        )
+    }
+
+    func testEditorWindowFrameCascadesFromPreviousWindow() {
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let size = CGSize(width: 700, height: 500)
+
+        let first = ImageEditorSession.frame(size: size, previousFrame: nil, isReplacing: false, visibleFrame: visibleFrame)
+        XCTAssertEqual(first, CGRect(x: 370, y: 200, width: 700, height: 500))
+
+        let second = ImageEditorSession.frame(size: size, previousFrame: first, isReplacing: false, visibleFrame: visibleFrame)
+        XCTAssertEqual(second, CGRect(x: 394, y: 176, width: 700, height: 500))
+
+        // 置き換えは同じ左上にそろえる
+        let replaced = ImageEditorSession.frame(
+            size: CGSize(width: 800, height: 400),
+            previousFrame: first,
+            isReplacing: true,
+            visibleFrame: visibleFrame
+        )
+        XCTAssertEqual(replaced, CGRect(x: 370, y: 300, width: 800, height: 400))
+    }
+
+    func testEditorWindowFrameReturnsToCenterWhenCascadeLeavesScreen() {
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let size = CGSize(width: 700, height: 500)
+        let previous = CGRect(x: 730, y: 10, width: 700, height: 500)
+
+        let frame = ImageEditorSession.frame(size: size, previousFrame: previous, isReplacing: false, visibleFrame: visibleFrame)
+
+        XCTAssertEqual(frame, CGRect(x: 370, y: 200, width: 700, height: 500))
+    }
+
+    func testMarkSourceReplacedSwitchesToEditedCopy() {
+        let document = AnnotationDocument(
+            sourceURL: URL(fileURLWithPath: "/tmp/capture.png"),
+            image: TestImages.solid(width: 10, height: 10),
+            saveMode: .overwriteSource
+        )
+        XCTAssertFalse(document.isSourceReplaced)
+
+        document.markSourceReplaced()
+
+        XCTAssertTrue(document.isSourceReplaced)
+        XCTAssertEqual(document.saveMode, .editedCopy)
+    }
+
+    func testQuitFromDockNeedsConfirmation() {
+        XCTAssertTrue(AppDelegate.confirmsQuit(fromSenderBundleIdentifier: "com.apple.dock"))
+        XCTAssertFalse(AppDelegate.confirmsQuit(fromSenderBundleIdentifier: "com.apple.systempreferences"))
+        XCTAssertFalse(AppDelegate.confirmsQuit(fromSenderBundleIdentifier: "com.apple.loginwindow"))
+        XCTAssertFalse(AppDelegate.confirmsQuit(fromSenderBundleIdentifier: nil))
+    }
+
     func testDefaultOpenEditorUsesEditedCopy() {
         let editor = TestImageEditor()
         _ = editor.openEditor(for: URL(fileURLWithPath: "/tmp/a.png"))

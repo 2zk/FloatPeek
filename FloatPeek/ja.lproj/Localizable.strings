@@ -141,6 +141,9 @@
 "The image could not be saved to %@." = "%@ に保存できませんでした。";
 "Discard annotations and open another image?" = "注釈を破棄して別の画像を開きますか？";
 "Discard and Open" = "破棄して開く";
+"Discard annotations and quit?" = "注釈を破棄して終了しますか？";
+"Annotations that have not been copied or saved will be lost." = "コピーも保存もしていない注釈は失われます。";
+"Discard and Quit" = "破棄して終了";
 "Red" = "赤";
 "Yellow" = "黄";
 "Blue" = "青";

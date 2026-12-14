@@ -98,15 +98,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ event: NSAppleEventDescriptor,
         withReplyEvent replyEvent: NSAppleEventDescriptor
     ) {
-        // 警告ダイアログなどのモーダルを開いていれば止める。終了はモーダルが終わってから行われる
-        if NSApp.modalWindow != nil {
+        if Self.confirmsQuit(fromSenderBundleIdentifier: Self.senderBundleIdentifier(of: event)) {
+            // Dock の「終了」は ⌘Q と同じく、未コピーの注釈を確かめる。ダイアログの表示中は終了しない
+            guard NSApp.modalWindow == nil,
+                  ImageEditorWindowController.shared.confirmTermination() else {
+                return
+            }
+        } else if NSApp.modalWindow != nil {
+            // 警告ダイアログなどのモーダルを開いていれば止める。終了はモーダルが終わってから行われる
             NSApp.abortModal()
         }
         sheetClosingTerminator.requestTerminationForRelaunch()
     }
 
+    /// 終了要求の送り元が、ユーザーの操作（Dock の「終了」、⌘Tab 中の Q）か
+    nonisolated static func confirmsQuit(fromSenderBundleIdentifier bundleIdentifier: String?) -> Bool {
+        bundleIdentifier == "com.apple.dock"
+    }
+
+    private static func senderBundleIdentifier(of event: NSAppleEventDescriptor) -> String? {
+        guard let pid = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value,
+              pid > 0 else {
+            return nil
+        }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    /// ⌘Q などで終了するとき、コピーも保存もしていない注釈があれば破棄してよいか確かめる。
+    /// 更新後の再起動や外部からの終了要求では、終了が止まらないよう確かめない（Dock からの終了は送り元で確かめ済み）
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if SparkleUpdateLifecycleDelegate.isTerminatingWithoutConfirmation
+            || ImageEditorWindowController.shared.confirmTermination() {
+            return .terminateNow
+        }
+        return .terminateCancel
     }
 
     /// Dock アイコンのクリックなどで再度開かれたとき、隠しているウィンドウを表示する

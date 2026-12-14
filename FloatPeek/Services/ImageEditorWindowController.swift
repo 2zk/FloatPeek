@@ -23,23 +23,27 @@ extension ImageEditing {
     }
 }
 
-/// 画像注釈エディタのウィンドウ。1枚のウィンドウを使い回す
+/// 画像を開くときに、開いているエディタをどう扱うか
+enum ImageEditorOpenDecision: Equatable {
+    /// 新しいウィンドウで開く
+    case openNew
+    /// 同じ画像を開いているウィンドウ（番号）を前に出す
+    case bringToFront(Int)
+    /// 同じ名前の撮影ファイルを開いているウィンドウ（番号）を閉じて、新しく開き直す
+    case replace(Int)
+}
+
+/// 画像注釈エディタのウィンドウ群。画像ごとに別のウィンドウで開く
 @MainActor
-final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditing {
+final class ImageEditorWindowController: NSObject, ImageEditing {
     static let shared = ImageEditorWindowController()
 
-    /// ツールバーや下部ボタンなど、画像以外に必要な高さ
-    private static let chromeHeight: CGFloat = 130
-    /// ツールが 7 つ並んでも切れない幅
-    private static let minimumSize = CGSize(width: 680, height: 420)
-    private static let maximumScreenFraction: CGFloat = 0.85
+    /// 新しいウィンドウを、前のウィンドウから右下へずらす量
+    static let cascadeOffset = CGSize(width: 24, height: 24)
 
     private let preferences: AppPreferences
-    private var window: NSWindow?
-    private(set) var document: AnnotationDocument?
-    /// 撮影時にクリップボードへ入れた元画像の変更回数。保存時にまだ同じなら注釈入りへ差し替える。
-    /// 塗りつぶしで隠して保存したのに、隠す前の画像を貼ってしまうのを防ぐ
-    private var capturedClipboardChangeCount: Int?
+    /// 開いているエディタ。後ろほど新しい
+    private(set) var sessions: [ImageEditorSession] = []
 
     private init(preferences: AppPreferences = .shared) {
         self.preferences = preferences
@@ -66,23 +70,99 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
         appIsActive ? .floating : .normal
     }
 
+    /// 開いている画像（`openURLs`）に対して、`url` をどう開くかを決める
+    static func openDecision(
+        for url: URL,
+        saveMode: ImageEditorSaveMode,
+        openURLs: [URL]
+    ) -> ImageEditorOpenDecision {
+        let target = url.standardizedFileURL
+        guard let index = openURLs.lastIndex(where: { $0.standardizedFileURL == target }) else {
+            return .openNew
+        }
+        // 編集中の画像をもう一度開いた場合は、注釈を残したまま前に出す。
+        // 撮影直後は同じ名前でも中身が新しい画像（{seq} の番号の再利用など）なので読み直す。
+        // 古いウィンドウを残すと、その ⌘S が新しい撮影ファイルを上書きしてしまう
+        return saveMode == .overwriteSource ? .replace(index) : .bringToFront(index)
+    }
+
+    /// `openSession` の結果
+    private enum OpenResult {
+        case opened(ImageEditorSession)
+        /// 開いているウィンドウを前に出した、または置き換えをキャンセルした
+        case keptExisting
+        /// 画像を読み込めなかった
+        case failed
+    }
+
     @discardableResult
     func openEditor(for fileURL: URL, saveMode: ImageEditorSaveMode) -> Bool {
-        // 編集中の画像をもう一度開いた場合は、注釈を残したままウィンドウを前に出す（最小化中も含む）。
-        // 撮影直後は同じ名前でも中身が新しい画像（{seq} の番号の再利用など）なので、使い回さず読み直す
-        if saveMode != .overwriteSource,
-           let window, window.isVisible || window.isMiniaturized,
-           let document,
-           document.sourceURL.standardizedFileURL == fileURL.standardizedFileURL {
-            bringToFront(window)
+        if case .failed = openSession(for: fileURL, saveMode: saveMode) {
+            return false
+        }
+        return true
+    }
+
+    /// 撮影した画像を、上書き保存のモードで開く。撮影時にクリップボードへコピーしていれば、
+    /// 保存したときにクリップボードも注釈入りへ差し替えられるよう覚えておく
+    @discardableResult
+    func openCapturedScreenshot(at fileURL: URL, copiedToClipboard: Bool) -> Bool {
+        let clipboardChangeCount = NSPasteboard.general.changeCount
+        switch openSession(for: fileURL, saveMode: .overwriteSource) {
+        case let .opened(session):
+            if copiedToClipboard {
+                session.capturedClipboardChangeCount = clipboardChangeCount
+            }
+            return true
+        case .keptExisting:
+            return true
+        case .failed:
+            return false
+        }
+    }
+
+    /// 終了してよければ true を返す。コピーも保存もしていない注釈があれば、破棄してよいか確かめる
+    func confirmTermination() -> Bool {
+        for session in sessions {
+            session.commitTextInput()
+        }
+        guard let session = sessions.last(where: { $0.document.hasUnexportedChanges }) else {
             return true
         }
 
-        // 別の画像に切り替えると、まだコピーも保存もしていない注釈は消える
-        if let window, window.isVisible || window.isMiniaturized,
-           let document, document.hasUnexportedChanges,
-           !confirmReplacingDocument() {
-            return true
+        session.bringToFront()
+        let alert = NSAlert()
+        alert.messageText = localized("Discard annotations and quit?")
+        alert.informativeText = localized("Annotations that have not been copied or saved will be lost.")
+        alert.addButton(withTitle: localized("Discard and Quit"))
+        alert.addButton(withTitle: localized("Cancel"))
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func openSession(for fileURL: URL, saveMode: ImageEditorSaveMode) -> OpenResult {
+        // 元ファイルが新しい撮影で置き換わったウィンドウは、中身が別の画像なので比べない
+        let candidates = sessions.filter { !$0.document.isSourceReplaced }
+        let decision = Self.openDecision(
+            for: fileURL,
+            saveMode: saveMode,
+            openURLs: candidates.map(\.document.sourceURL)
+        )
+        var replacedSession: ImageEditorSession?
+        switch decision {
+        case .openNew:
+            break
+        case let .bringToFront(index):
+            candidates[index].bringToFront()
+            return .keptExisting
+        case let .replace(index):
+            let session = candidates[index]
+            session.commitTextInput()
+            if session.document.hasUnexportedChanges, !confirmReplacing(session) {
+                // 残したウィンドウの ⌘S が新しい撮影ファイルを上書きしないようにし、新しい撮影は次から開けるようにする
+                session.document.markSourceReplaced()
+                return .keptExisting
+            }
+            replacedSession = session
         }
 
         guard let document = AnnotationDocument(
@@ -91,7 +171,9 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
             strokeWidth: preferences.annotationStrokeWidth,
             saveMode: saveMode
         ) else {
-            return false
+            // 読み込めなくても元ファイルは置き換わっているので、古いウィンドウには上書きさせない
+            replacedSession?.document.markSourceReplaced()
+            return .failed
         }
         document.onStyleChange = { [weak self] color, strokeWidth in
             self?.preferences.setAnnotationColor(color)
@@ -102,11 +184,61 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
             self?.preferences.setAnnotationSaveFormat(format)
         }
 
-        self.document = document
-        capturedClipboardChangeCount = nil
-        let window = window ?? makeWindow()
-        self.window = window
+        // 置き換えるときは同じ位置に開き、それ以外は前のウィンドウから少しずらして重なりを見分けられるようにする
+        let previousFrame = (replacedSession ?? sessions.last)?.window.frame
+        replacedSession?.closeWithoutConfirmation()
 
+        let session = ImageEditorSession(document: document) { [weak self] closedSession in
+            self?.sessions.removeAll { $0 === closedSession }
+        }
+        session.place(previousFrame: previousFrame, isReplacing: replacedSession != nil)
+        sessions.append(session)
+        session.bringToFront()
+        return .opened(session)
+    }
+
+    /// 未コピーの注釈を捨てて、同じ名前の新しい撮影ファイルを開いてよいか確かめる
+    private func confirmReplacing(_ session: ImageEditorSession) -> Bool {
+        // 撮影はほかのアプリが前面のまま進むので、前に出さないとダイアログが隠れて操作できない
+        session.bringToFront()
+        let alert = NSAlert()
+        alert.messageText = localized("Discard annotations and open another image?")
+        alert.addButton(withTitle: localized("Discard and Open"))
+        alert.addButton(withTitle: localized("Cancel"))
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    @objc private func applicationActivityDidChange() {
+        let level = Self.windowLevel(appIsActive: NSApp.isActive)
+        for session in sessions {
+            session.window.level = level
+        }
+    }
+}
+
+/// 1枚の画像を編集するエディタのウィンドウ
+@MainActor
+final class ImageEditorSession: NSObject, NSWindowDelegate {
+    /// ツールバーや下部ボタンなど、画像以外に必要な高さ
+    private static let chromeHeight: CGFloat = 130
+    /// ツールが 7 つ並んでも切れない幅
+    private static let minimumSize = CGSize(width: 680, height: 420)
+    private static let maximumScreenFraction: CGFloat = 0.85
+
+    let document: AnnotationDocument
+    let window: NSWindow
+    /// 撮影時にクリップボードへ入れた元画像の変更回数。保存時にまだ同じなら注釈入りへ差し替える。
+    /// 塗りつぶしで隠して保存したのに、隠す前の画像を貼ってしまうのを防ぐ
+    var capturedClipboardChangeCount: Int?
+    private let onClose: (ImageEditorSession) -> Void
+
+    init(document: AnnotationDocument, onClose: @escaping (ImageEditorSession) -> Void) {
+        self.document = document
+        self.onClose = onClose
+        self.window = Self.makeWindow()
+        super.init()
+
+        window.delegate = self
         let hostingView = NSHostingView(
             rootView: ImageEditorView(
                 document: document,
@@ -119,38 +251,84 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
         // SwiftUI の内容に合わせてウィンドウサイズが勝手に変わらないようにする
         hostingView.sizingOptions = []
         window.contentView = hostingView
-        window.title = localizedFormat("Edit — %@", fileURL.lastPathComponent)
+        window.title = localizedFormat("Edit — %@", document.sourceURL.lastPathComponent)
+    }
+
+    /// 画像の等倍表示に近い大きさにして置く。置き換えなら `previousFrame` の左上にそろえ、
+    /// それ以外は `previousFrame` から右下へずらす。`previousFrame` がなければ画面の中央に置く
+    func place(previousFrame: CGRect?, isReplacing: Bool) {
+        let screen = targetScreen()
+        let visibleFrame = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let contentSize = Self.contentSize(
+            imageSize: document.metrics.imageSize,
+            backingScale: screen?.backingScaleFactor ?? 2,
+            visibleFrame: visibleFrame
+        )
+        let size = window.frameRect(forContentRect: CGRect(origin: .zero, size: contentSize)).size
+        let frame = Self.frame(
+            size: size,
+            previousFrame: previousFrame,
+            isReplacing: isReplacing,
+            visibleFrame: visibleFrame
+        )
+        window.setFrame(frame, display: true)
+    }
+
+    /// ウィンドウの位置。置き換えなら元の左上、ほかのエディタがあればその右下、なければ中央。
+    /// 画面からはみ出す場合は中央に戻す
+    static func frame(
+        size: CGSize,
+        previousFrame: CGRect?,
+        isReplacing: Bool,
+        visibleFrame: CGRect
+    ) -> CGRect {
+        let centered = CGRect(
+            x: visibleFrame.midX - size.width / 2,
+            y: visibleFrame.midY - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
+        guard let previousFrame else {
+            return centered
+        }
+
+        let offset = isReplacing ? .zero : ImageEditorWindowController.cascadeOffset
+        let topLeft = CGPoint(x: previousFrame.minX + offset.width, y: previousFrame.maxY - offset.height)
+
+        let frame = CGRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height)
+        return visibleFrame.contains(frame) ? frame : centered
+    }
+
+    private static func contentSize(imageSize: CGSize, backingScale: CGFloat, visibleFrame: CGRect) -> CGSize {
+        let padding = AnnotationCanvasNSView.imagePadding * 2
+        let desiredContentSize = CGSize(
+            width: imageSize.width / backingScale + padding,
+            height: imageSize.height / backingScale + padding + chromeHeight
+        )
+        let maximumSize = CGSize(
+            width: visibleFrame.width * maximumScreenFraction,
+            height: visibleFrame.height * maximumScreenFraction
+        )
+        return CGSize(
+            width: min(max(desiredContentSize.width, minimumSize.width), maximumSize.width),
+            height: min(max(desiredContentSize.height, minimumSize.height), maximumSize.height)
+        )
+    }
+
+    func bringToFront() {
         if window.isMiniaturized {
             window.deminiaturize(nil)
         }
-        window.setFrame(frame(for: document), display: true)
-        bringToFront(window)
-        return true
-    }
-
-    /// 撮影した画像を、上書き保存のモードで開く。撮影時にクリップボードへコピーしていれば、
-    /// 保存したときにクリップボードも注釈入りへ差し替えられるよう覚えておく
-    @discardableResult
-    func openCapturedScreenshot(at fileURL: URL, copiedToClipboard: Bool) -> Bool {
-        let clipboardChangeCount = NSPasteboard.general.changeCount
-        guard openEditor(for: fileURL, saveMode: .overwriteSource) else {
-            return false
-        }
-        if copiedToClipboard {
-            capturedClipboardChangeCount = clipboardChangeCount
-        }
-        return true
+        NSApp.activate(ignoringOtherApps: true)
+        window.level = ImageEditorWindowController.windowLevel(appIsActive: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
     /// 注釈入りの画像をクリップボードへコピーする。成功したら true
     @discardableResult
     func copyToClipboard() -> Bool {
-        guard let document else {
-            return false
-        }
-
         commitTextInput()
-        guard let image = renderedImage(of: document),
+        guard let image = renderedImage(),
               AnnotatedImageExporter.copyToPasteboard(image, dpi: document.sourceDPI) else {
             document.showStatus(localized("Could not copy the image."))
             return false
@@ -174,14 +352,10 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
     }
 
     func saveCopy() {
-        guard let document else {
-            return
-        }
-
         commitTextInput()
         let destinationFolder = document.sourceURL.deletingLastPathComponent()
         do {
-            guard let image = renderedImage(of: document) else {
+            guard let image = renderedImage() else {
                 throw AnnotatedImageExportError.renderFailed
             }
 
@@ -215,25 +389,30 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
     }
 
     func close() {
-        window?.performClose(nil)
+        window.performClose(nil)
+    }
+
+    /// 未コピーの注釈があっても確かめずに閉じる。確認を済ませたあとの置き換えで使う
+    func closeWithoutConfirmation() {
+        window.close()
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         // 入力中の文字を確定してから、未コピーの注釈があるか確かめる
         commitTextInput()
-        return document?.confirmDiscardIfNeeded() ?? true
+        return document.confirmDiscardIfNeeded()
     }
 
     func windowWillClose(_ notification: Notification) {
         // 閉じたら画像と注釈を手放す
-        document = nil
-        window?.contentView = nil
+        window.contentView = nil
+        window.delegate = nil
+        onClose(self)
     }
 
     /// 文字入力中なら確定する。そのあとも 2 回目の Esc やツールのキーを受けられるよう、キャンバスへフォーカスを戻す
-    private func commitTextInput() {
-        guard let window,
-              let textView = window.firstResponder as? NSTextView,
+    func commitTextInput() {
+        guard let textView = window.firstResponder as? NSTextView,
               textView.isFieldEditor else {
             return
         }
@@ -256,33 +435,6 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
         return nil
     }
 
-    @objc private func applicationActivityDidChange() {
-        window?.level = Self.windowLevel(appIsActive: NSApp.isActive)
-    }
-
-    private func bringToFront(_ window: NSWindow) {
-        if window.isMiniaturized {
-            window.deminiaturize(nil)
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        window.level = Self.windowLevel(appIsActive: true)
-        window.makeKeyAndOrderFront(nil)
-    }
-
-    /// 未コピーの注釈を捨てて別の画像を開いてよいか確かめる
-    private func confirmReplacingDocument() -> Bool {
-        // 撮影はほかのアプリが前面のまま進むので、前に出さないとダイアログが隠れて操作できない
-        NSApp.activate(ignoringOtherApps: true)
-        if let window {
-            bringToFront(window)
-        }
-        let alert = NSAlert()
-        alert.messageText = localized("Discard annotations and open another image?")
-        alert.addButton(withTitle: localized("Discard and Open"))
-        alert.addButton(withTitle: localized("Cancel"))
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
     private func showSaveError(_ error: Error, folderURL: URL) {
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -290,14 +442,10 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
         alert.informativeText = localizedFormat("The image could not be saved to %@.", folderURL.path)
             + "\n" + error.localizedDescription
         alert.addButton(withTitle: localized("OK"))
-        if let window {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
+        alert.beginSheetModal(for: window)
     }
 
-    private func renderedImage(of document: AnnotationDocument) -> CGImage? {
+    private func renderedImage() -> CGImage? {
         AnnotatedImageExporter.render(
             image: document.image,
             annotations: document.annotations,
@@ -305,50 +453,19 @@ final class ImageEditorWindowController: NSObject, NSWindowDelegate, ImageEditin
         )
     }
 
-    private func makeWindow() -> NSWindow {
+    private static func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: CGRect(origin: .zero, size: Self.minimumSize),
+            contentRect: CGRect(origin: .zero, size: minimumSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        window.level = Self.windowLevel(appIsActive: NSApp.isActive)
+        window.level = ImageEditorWindowController.windowLevel(appIsActive: NSApp.isActive)
         window.collectionBehavior.insert(.fullScreenAuxiliary)
-        window.contentMinSize = Self.minimumSize
-        window.delegate = self
+        window.contentMinSize = minimumSize
         return window
-    }
-
-    /// 画像の等倍表示に近い大きさで、画面に収まる範囲の中央に置く
-    private func frame(for document: AnnotationDocument) -> CGRect {
-        let screen = targetScreen()
-        let visibleFrame = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let backingScale = screen?.backingScaleFactor ?? 2
-        let imageSize = document.metrics.imageSize
-        let padding = AnnotationCanvasNSView.imagePadding * 2
-
-        let desiredContentSize = CGSize(
-            width: imageSize.width / backingScale + padding,
-            height: imageSize.height / backingScale + padding + Self.chromeHeight
-        )
-        let maximumSize = CGSize(
-            width: visibleFrame.width * Self.maximumScreenFraction,
-            height: visibleFrame.height * Self.maximumScreenFraction
-        )
-        let contentSize = CGSize(
-            width: min(max(desiredContentSize.width, Self.minimumSize.width), maximumSize.width),
-            height: min(max(desiredContentSize.height, Self.minimumSize.height), maximumSize.height)
-        )
-
-        let contentRect = CGRect(
-            x: visibleFrame.midX - contentSize.width / 2,
-            y: visibleFrame.midY - contentSize.height / 2,
-            width: contentSize.width,
-            height: contentSize.height
-        )
-        return window?.frameRect(forContentRect: contentRect) ?? contentRect
     }
 
     private func targetScreen() -> NSScreen? {

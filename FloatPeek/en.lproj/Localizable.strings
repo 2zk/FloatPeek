@@ -141,6 +141,9 @@
 "The image could not be saved to %@." = "The image could not be saved to %@.";
 "Discard annotations and open another image?" = "Discard annotations and open another image?";
 "Discard and Open" = "Discard and Open";
+"Discard annotations and quit?" = "Discard annotations and quit?";
+"Annotations that have not been copied or saved will be lost." = "Annotations that have not been copied or saved will be lost.";
+"Discard and Quit" = "Discard and Quit";
 "Red" = "Red";
 "Yellow" = "Yellow";
 "Blue" = "Blue";
