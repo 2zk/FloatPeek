@@ -175,6 +175,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 showShortcutUnavailableAlert(for: screenshotShortcut)
             }
         }
+
+        // クリップボード履歴は記録をオンにしているときだけショートカットを登録する
+        ClipboardHistoryController.shared.start()
+        if let clipboardShortcut = AppPreferences.shared.registeredClipboardHistoryShortcut {
+            let didRegisterClipboard = HotKeyManager.shared.registerShortcut(
+                clipboardShortcut,
+                for: .showClipboardHistory
+            ) {
+                ClipboardHistoryPanelController.shared.toggle()
+            }
+            if !didRegisterClipboard {
+                showShortcutUnavailableAlert(for: clipboardShortcut)
+            }
+        }
     }
 
     private func showShortcutUnavailableAlert(for shortcut: KeyboardShortcut) {

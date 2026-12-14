@@ -817,7 +817,7 @@ final class SettingsViewModelTests: XCTestCase {
     }
 
     func testSettingsPanesWrapAroundInBothDirections() {
-        XCTAssertEqual(SettingsPane.allCases, [.general, .display, .screenshot, .updates])
+        XCTAssertEqual(SettingsPane.allCases, [.general, .display, .screenshot, .clipboard, .updates])
         XCTAssertEqual(SettingsPane.general.next, .display)
         XCTAssertEqual(SettingsPane.updates.next, .general)
         XCTAssertEqual(SettingsPane.general.previous, .updates)
@@ -866,6 +866,79 @@ final class SettingsViewModelTests: XCTestCase {
         context.tabManager.selectTab(id: second.id)
 
         XCTAssertEqual(context.viewModel.selectedTabID, first.id)
+    }
+
+    // MARK: - クリップボード履歴
+
+    func testClipboardHistoryDefaultsAndLimitClamping() {
+        let preferences = InMemoryPreferences()
+        let appPreferences = AppPreferences(userDefaults: preferences)
+
+        XCTAssertTrue(appPreferences.clipboardHistoryEnabled)
+        XCTAssertEqual(appPreferences.clipboardTextHistoryLimit, 100)
+        XCTAssertEqual(appPreferences.clipboardImageHistoryLimit, 50)
+        XCTAssertEqual(appPreferences.clipboardHistoryShortcut, AppSettings.defaultClipboardHistoryShortcut)
+
+        appPreferences.setClipboardHistoryLimits(text: 0, image: 9_999)
+
+        XCTAssertEqual(appPreferences.clipboardTextHistoryLimit, 1)
+        XCTAssertEqual(appPreferences.clipboardImageHistoryLimit, 200)
+    }
+
+    func testClipboardShortcutIsRegisteredAndRemovedWhenHistoryIsDisabled() {
+        let context = makeContext()
+        XCTAssertTrue(context.viewModel.save())
+        XCTAssertEqual(
+            context.shortcutRegistrar.registrations[.showClipboardHistory],
+            AppSettings.defaultClipboardHistoryShortcut
+        )
+
+        context.viewModel.clipboardHistoryEnabled = false
+        XCTAssertTrue(context.viewModel.save())
+
+        XCTAssertNil(context.shortcutRegistrar.registrations[.showClipboardHistory])
+        XCTAssertFalse(AppPreferences(userDefaults: context.preferences).clipboardHistoryEnabled)
+    }
+
+    func testClipboardShortcutUsedByAnotherFloatPeekShortcutIsRejected() {
+        let context = makeContext()
+        context.viewModel.clipboardHistoryShortcut = context.viewModel.shortcut
+
+        XCTAssertFalse(context.viewModel.save())
+
+        XCTAssertNotNil(context.viewModel.clipboardErrorMessage)
+        XCTAssertEqual(context.viewModel.errorPane, .clipboard)
+        XCTAssertEqual(context.appPreferences.clipboardHistoryShortcut, AppSettings.defaultClipboardHistoryShortcut)
+    }
+
+    func testClipboardRegistrationFailureSavesNothing() {
+        let shortcutRegistrar = TestShortcutRegistrar(failingIDs: [.showClipboardHistory])
+        let context = makeContext(shortcutRegistrar: shortcutRegistrar)
+        let changedShortcut = KeyboardShortcut(
+            keyCode: UInt32(kVK_ANSI_V),
+            carbonModifiers: UInt32(cmdKey | optionKey)
+        )
+        context.viewModel.clipboardHistoryShortcut = changedShortcut
+        context.viewModel.clipboardTextHistoryLimit = 20
+
+        XCTAssertFalse(context.viewModel.save())
+
+        XCTAssertNotNil(context.viewModel.clipboardErrorMessage)
+        XCTAssertEqual(context.appPreferences.clipboardHistoryShortcut, AppSettings.defaultClipboardHistoryShortcut)
+        XCTAssertEqual(context.appPreferences.clipboardTextHistoryLimit, 100)
+    }
+
+    func testClipboardLimitsAreSavedClamped() {
+        let context = makeContext()
+        context.viewModel.clipboardTextHistoryLimit = 30
+        context.viewModel.clipboardImageHistoryLimit = 0
+
+        XCTAssertTrue(context.viewModel.save())
+
+        let reloaded = AppPreferences(userDefaults: context.preferences)
+        XCTAssertEqual(reloaded.clipboardTextHistoryLimit, 30)
+        XCTAssertEqual(reloaded.clipboardImageHistoryLimit, 1)
+        XCTAssertEqual(context.viewModel.clipboardImageHistoryLimit, 1)
     }
 
     private func makeContext(

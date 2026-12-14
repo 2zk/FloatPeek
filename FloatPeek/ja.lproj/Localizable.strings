@@ -199,3 +199,27 @@
 "Could not read the QR code." = "QR コードを読み取れませんでした。";
 "Copied" = "コピーしました";
 "Close" = "閉じる";
+
+/* クリップボード履歴 */
+"Clipboard" = "クリップボード";
+"Clipboard History" = "クリップボード履歴";
+"Images" = "画像";
+"No copied text yet" = "コピーしたテキストはまだありません";
+"No copied images yet" = "コピーした画像はまだありません";
+"Items you copy will appear here." = "コピーするとここに表示されます。";
+"↩ Paste   1–9 Paste item   ⇥ Switch tab   ⌘⌫ Delete   esc Close" = "↩ 貼り付け   1–9 番号で貼り付け   ⇥ タブ切替   ⌘⌫ 削除   esc 閉じる";
+"Keep a history of copied text and images" = "コピーしたテキストと画像の履歴を残す";
+"Items that password managers mark as confidential and copied files are not recorded." = "パスワード管理アプリが秘密として扱う項目と、コピーしたファイルは記録しません。";
+"Clear History…" = "履歴を消去…";
+"Clear History" = "履歴を消去";
+"Clear all clipboard history?" = "クリップボードの履歴をすべて消去しますか？";
+"This cannot be undone." = "この操作は取り消せません。";
+"Clipboard History Shortcut" = "クリップボード履歴のショートカット";
+"Press the shortcut while typing to show the history at the text cursor." = "文字の入力中に押すと、カーソルの位置に履歴を表示します。";
+"This shortcut is already used by another FloatPeek shortcut." = "このショートカットは FloatPeek のほかのショートカットで使われています。";
+"Accessibility" = "アクセシビリティ";
+"Not allowed. Items are copied but not pasted automatically." = "未許可です。選んだ項目はコピーされますが、自動では貼り付けません。";
+"Needed to paste into the front app and to find the text cursor." = "前面のアプリへの貼り付けと、文字カーソルの位置の取得に使います。";
+"History Size" = "履歴の件数";
+"items" = "件";
+"When the history is full, the oldest items are removed." = "上限を超えると、古いものから消えます。";

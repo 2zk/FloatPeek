@@ -19,6 +19,7 @@ struct SettingsView: View {
     /// タブバーとボタン行の高さ。ウィンドウに必要な高さを求めるのに使う
     @State private var paneBarHeight: CGFloat = 0
     @State private var actionBarHeight: CGFloat = 0
+    @State private var isConfirmingClipboardHistoryClear = false
 
     /// 選んだタブ。ウィンドウのタイトルに使う
     private let onPaneChange: (SettingsPane) -> Void
@@ -110,6 +111,7 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // システム設定で許可してから戻ってきたときに表示を更新する
             viewModel.refreshScreenCapturePermission()
+            viewModel.refreshAccessibilityPermission()
         }
     }
 
@@ -138,6 +140,13 @@ struct SettingsView: View {
                 screenshotFolderSection
                 screenshotFileSection
                 afterCaptureSection
+            }
+        case .clipboard:
+            scrollablePane {
+                clipboardHistorySection
+                clipboardShortcutSection
+                accessibilitySection
+                clipboardLimitSection
             }
         case .updates:
             scrollablePane {
@@ -535,6 +544,126 @@ struct SettingsView: View {
                 isOn: $viewModel.openEditorAfterScreenshot
             )
             .toggleStyle(.checkbox)
+        }
+    }
+
+    private var clipboardHistorySection: some View {
+        settingsGroup("Clipboard History") {
+            Toggle(
+                localization.localized("Keep a history of copied text and images"),
+                isOn: $viewModel.clipboardHistoryEnabled
+            )
+            .toggleStyle(.checkbox)
+
+            caption(localization.localized(
+                "Items that password managers mark as confidential and copied files are not recorded."
+            ))
+
+            HStack(spacing: 8) {
+                Button(localization.localized("Clear History…")) {
+                    isConfirmingClipboardHistoryClear = true
+                }
+                Spacer(minLength: 0)
+            }
+            .confirmationDialog(
+                localization.localized("Clear all clipboard history?"),
+                isPresented: $isConfirmingClipboardHistoryClear
+            ) {
+                Button(localization.localized("Clear History"), role: .destructive) {
+                    viewModel.clearClipboardHistory()
+                }
+                Button(localization.localized("Cancel"), role: .cancel) {}
+            } message: {
+                Text(localization.localized("This cannot be undone."))
+            }
+        }
+    }
+
+    private var clipboardShortcutSection: some View {
+        settingsGroup("Clipboard History Shortcut") {
+            caption(localization.localized(
+                "Press the shortcut while typing to show the history at the text cursor."
+            ))
+
+            HStack(spacing: 8) {
+                ShortcutRecorderView(
+                    shortcut: $viewModel.clipboardHistoryShortcut,
+                    label: localization.localized("Clipboard History Shortcut"),
+                    onRecordingChange: viewModel.setRecordingShortcut
+                )
+                .frame(width: 200, height: 36)
+
+                Button(localization.localized("Reset to Default")) {
+                    viewModel.restoreDefaultClipboardHistoryShortcut()
+                }
+            }
+            .disabled(!viewModel.clipboardHistoryEnabled)
+
+            if let clipboardErrorMessage = viewModel.clipboardErrorMessage {
+                caption(clipboardErrorMessage, color: .red)
+            }
+        }
+    }
+
+    private var accessibilitySection: some View {
+        settingsGroup("Accessibility") {
+            if viewModel.hasAccessibilityPermission {
+                Label(localization.localized("Allowed"), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else {
+                HStack(spacing: 8) {
+                    Label(
+                        localization.localized("Not allowed. Items are copied but not pasted automatically."),
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(.orange)
+
+                    Spacer(minLength: 0)
+
+                    Button(localization.localized("Allow…")) {
+                        viewModel.requestAccessibilityPermission()
+                    }
+                }
+            }
+            caption(localization.localized(
+                "Needed to paste into the front app and to find the text cursor."
+            ))
+        }
+    }
+
+    private var clipboardLimitSection: some View {
+        settingsGroup("History Size") {
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+                GridRow {
+                    Text(localization.localized("Text"))
+                    Stepper(
+                        value: $viewModel.clipboardTextHistoryLimit,
+                        in: ClipboardHistoryStore.textLimitRange,
+                        step: 10
+                    ) {
+                        Text("\(viewModel.clipboardTextHistoryLimit)")
+                            .monospacedDigit()
+                            .frame(minWidth: 36, alignment: .trailing)
+                    }
+                    Text(localization.localized("items"))
+                }
+                GridRow {
+                    Text(localization.localized("Images"))
+                    Stepper(
+                        value: $viewModel.clipboardImageHistoryLimit,
+                        in: ClipboardHistoryStore.imageLimitRange,
+                        step: 10
+                    ) {
+                        Text("\(viewModel.clipboardImageHistoryLimit)")
+                            .monospacedDigit()
+                            .frame(minWidth: 36, alignment: .trailing)
+                    }
+                    Text(localization.localized("items"))
+                }
+            }
+            .disabled(!viewModel.clipboardHistoryEnabled)
+
+            caption(localization.localized("When the history is full, the oldest items are removed."))
         }
     }
 

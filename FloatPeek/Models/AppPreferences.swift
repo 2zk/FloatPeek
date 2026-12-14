@@ -19,6 +19,10 @@ final class AppPreferences: ObservableObject {
     @Published private(set) var screenshotFileNameTemplate: String
     @Published private(set) var openEditorAfterScreenshot: Bool
     @Published private(set) var imageDoubleClickAction: ImageDoubleClickAction
+    @Published private(set) var clipboardHistoryEnabled: Bool
+    @Published private(set) var clipboardTextHistoryLimit: Int
+    @Published private(set) var clipboardImageHistoryLimit: Int
+    @Published private(set) var clipboardHistoryShortcut: KeyboardShortcut
 
     private let userDefaults: PreferencesStoring
 
@@ -37,6 +41,10 @@ final class AppPreferences: ObservableObject {
         screenshotFileNameTemplate = AppSettings.loadScreenshotFileNameTemplate(from: userDefaults)
         openEditorAfterScreenshot = AppSettings.loadOpenEditorAfterScreenshot(from: userDefaults)
         imageDoubleClickAction = AppSettings.loadImageDoubleClickAction(from: userDefaults)
+        clipboardHistoryEnabled = AppSettings.loadClipboardHistoryEnabled(from: userDefaults)
+        clipboardTextHistoryLimit = AppSettings.loadClipboardTextHistoryLimit(from: userDefaults)
+        clipboardImageHistoryLimit = AppSettings.loadClipboardImageHistoryLimit(from: userDefaults)
+        clipboardHistoryShortcut = AppSettings.loadClipboardHistoryShortcut(from: userDefaults)
     }
 
     func setShortcut(_ shortcut: KeyboardShortcut) {
@@ -103,6 +111,30 @@ final class AppPreferences: ObservableObject {
     func setImageDoubleClickAction(_ action: ImageDoubleClickAction) {
         AppSettings.saveImageDoubleClickAction(action, to: userDefaults)
         imageDoubleClickAction = action
+    }
+
+    // MARK: - クリップボード履歴
+
+    func setClipboardHistoryEnabled(_ isEnabled: Bool) {
+        AppSettings.saveClipboardHistoryEnabled(isEnabled, to: userDefaults)
+        clipboardHistoryEnabled = isEnabled
+    }
+
+    func setClipboardHistoryLimits(text: Int, image: Int) {
+        AppSettings.saveClipboardTextHistoryLimit(text, to: userDefaults)
+        AppSettings.saveClipboardImageHistoryLimit(image, to: userDefaults)
+        clipboardTextHistoryLimit = AppSettings.loadClipboardTextHistoryLimit(from: userDefaults)
+        clipboardImageHistoryLimit = AppSettings.loadClipboardImageHistoryLimit(from: userDefaults)
+    }
+
+    func setClipboardHistoryShortcut(_ shortcut: KeyboardShortcut) {
+        AppSettings.saveClipboardHistoryShortcut(shortcut, to: userDefaults)
+        clipboardHistoryShortcut = shortcut
+    }
+
+    /// 登録するショートカット。記録をオフにしているときは登録しない
+    var registeredClipboardHistoryShortcut: KeyboardShortcut? {
+        clipboardHistoryEnabled ? clipboardHistoryShortcut : nil
     }
 
     // MARK: - 注釈エディタ

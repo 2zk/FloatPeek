@@ -29,6 +29,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case general
     case display
     case screenshot
+    case clipboard
     case updates
 
     var id: String { rawValue }
@@ -55,6 +56,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
             return "Display"
         case .screenshot:
             return "Screenshot"
+        case .clipboard:
+            return "Clipboard"
         case .updates:
             return "Updates"
         }
@@ -68,6 +71,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
             return "photo.on.rectangle"
         case .screenshot:
             return "camera.viewfinder"
+        case .clipboard:
+            return "list.clipboard"
         case .updates:
             return "arrow.triangle.2.circlepath"
         }
@@ -101,6 +106,16 @@ final class SettingsViewModel: ObservableObject {
     @Published var screenshotFileNameTemplate: String
     @Published var openEditorAfterScreenshot: Bool
     @Published var imageDoubleClickAction: ImageDoubleClickAction
+    @Published var clipboardHistoryEnabled: Bool {
+        didSet { clipboardErrorMessage = nil }
+    }
+    @Published var clipboardHistoryShortcut: KeyboardShortcut {
+        didSet { clipboardErrorMessage = nil }
+    }
+    @Published var clipboardTextHistoryLimit: Int
+    @Published var clipboardImageHistoryLimit: Int
+    @Published private(set) var hasAccessibilityPermission: Bool
+    @Published private(set) var clipboardErrorMessage: String?
     /// ショートカットの記録欄が記録中か。記録中は Ctrl+Tab などのキーを記録欄へ渡す
     @Published private(set) var isRecordingShortcut = false
     @Published private(set) var hasScreenCapturePermission: Bool
@@ -114,6 +129,9 @@ final class SettingsViewModel: ObservableObject {
     var errorPane: SettingsPane? {
         if errorMessage != nil || screenshotErrorMessage != nil {
             return .general
+        }
+        if clipboardErrorMessage != nil {
+            return .clipboard
         }
         return nil
     }
@@ -130,6 +148,9 @@ final class SettingsViewModel: ObservableObject {
     private let homeDirectory: URL
     private let onToggleWindow: @MainActor () -> Void
     private let onCaptureScreenshot: @MainActor () -> Void
+    private let accessibilityPermission: AccessibilityPermissionProviding
+    private let onShowClipboardHistory: @MainActor () -> Void
+    private let onClearClipboardHistory: @MainActor () -> Void
     private var cancellables: Set<AnyCancellable> = []
 
     /// 保存済みの設定値から下書きを作る。保存するまで各設定には反映しない
@@ -145,7 +166,10 @@ final class SettingsViewModel: ObservableObject {
         directoryExists: @escaping (String) -> Bool = SettingsViewModel.directoryExists(atPath:),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         onToggleWindow: @escaping @MainActor () -> Void,
-        onCaptureScreenshot: @escaping @MainActor () -> Void = {}
+        onCaptureScreenshot: @escaping @MainActor () -> Void = {},
+        accessibilityPermission: AccessibilityPermissionProviding = SystemAccessibilityPermission(),
+        onShowClipboardHistory: @escaping @MainActor () -> Void = {},
+        onClearClipboardHistory: @escaping @MainActor () -> Void = {}
     ) {
         shortcut = preferences.shortcut
         language = localization.language
@@ -161,6 +185,11 @@ final class SettingsViewModel: ObservableObject {
         screenshotFileNameTemplate = preferences.screenshotFileNameTemplate
         openEditorAfterScreenshot = preferences.openEditorAfterScreenshot
         imageDoubleClickAction = preferences.imageDoubleClickAction
+        clipboardHistoryEnabled = preferences.clipboardHistoryEnabled
+        clipboardHistoryShortcut = preferences.clipboardHistoryShortcut
+        clipboardTextHistoryLimit = preferences.clipboardTextHistoryLimit
+        clipboardImageHistoryLimit = preferences.clipboardImageHistoryLimit
+        hasAccessibilityPermission = accessibilityPermission.isTrusted()
         hasScreenCapturePermission = screenCapturePermission.hasPermission()
         automaticallyChecksForUpdates = updateSettings.automaticallyChecksForUpdates
         updateCheckFrequency = updateSettings.updateCheckFrequency
@@ -178,6 +207,9 @@ final class SettingsViewModel: ObservableObject {
         self.homeDirectory = homeDirectory
         self.onToggleWindow = onToggleWindow
         self.onCaptureScreenshot = onCaptureScreenshot
+        self.accessibilityPermission = accessibilityPermission
+        self.onShowClipboardHistory = onShowClipboardHistory
+        self.onClearClipboardHistory = onClearClipboardHistory
 
         // 設定を開いたまま一覧でタブを切り替えても、保存で元のタブへ戻さないよう下書きの選択を合わせる
         tabManager.$selectedTabID
@@ -302,6 +334,28 @@ final class SettingsViewModel: ObservableObject {
         refreshScreenCapturePermission()
     }
 
+    func refreshAccessibilityPermission() {
+        hasAccessibilityPermission = accessibilityPermission.isTrusted()
+    }
+
+    /// システムの許可ダイアログを出し、システム設定のアクセシビリティも開く
+    func requestAccessibilityPermission() {
+        accessibilityPermission.requestPermission()
+        if let url = SystemAccessibilityPermission.settingsURL {
+            openURL(url)
+        }
+        refreshAccessibilityPermission()
+    }
+
+    func restoreDefaultClipboardHistoryShortcut() {
+        clipboardHistoryShortcut = AppSettings.defaultClipboardHistoryShortcut
+    }
+
+    /// 履歴の消去は下書きにせず、確認のうえすぐ行う
+    func clearClipboardHistory() {
+        onClearClipboardHistory()
+    }
+
     /// 記録欄の記録の開始・終了。記録中は登録済みのグローバルショートカットを止める
     func setRecordingShortcut(_ isRecording: Bool) {
         isRecordingShortcut = isRecording
@@ -354,6 +408,7 @@ final class SettingsViewModel: ObservableObject {
         shortcutRegistrar.setSuspended(false)
         errorMessage = nil
         screenshotErrorMessage = nil
+        clipboardErrorMessage = nil
 
         let toggleChanged = shortcut != preferences.shortcut
         let screenshotChanged = screenshotShortcut != preferences.screenshotShortcut
@@ -375,7 +430,48 @@ final class SettingsViewModel: ObservableObject {
             }
         }
 
+        let clipboardShortcut = clipboardHistoryEnabled ? clipboardHistoryShortcut : nil
+        let clipboardChanged = clipboardShortcut != preferences.registeredClipboardHistoryShortcut
+        if let clipboardShortcut {
+            if clipboardChanged, !clipboardShortcut.isValid {
+                clipboardErrorMessage = localization.localized("Unsupported shortcut.")
+                return false
+            }
+            guard clipboardShortcut != shortcut, clipboardShortcut != screenshotShortcut else {
+                clipboardErrorMessage = localization.localized(
+                    "This shortcut is already used by another FloatPeek shortcut."
+                )
+                return false
+            }
+        }
+
+        // ほかのショートカットと入れ替えたときにぶつからないよう、先に外しておく
+        if clipboardChanged {
+            shortcutRegistrar.registerShortcut(nil, for: .showClipboardHistory, action: onShowClipboardHistory)
+        }
         guard registerChangedShortcuts(toggleChanged: toggleChanged, screenshotChanged: screenshotChanged) else {
+            if clipboardChanged {
+                restoreSavedClipboardShortcut()
+            }
+            return false
+        }
+        let didRegisterClipboard = shortcutRegistrar.registerShortcut(
+            clipboardShortcut,
+            for: .showClipboardHistory,
+            action: onShowClipboardHistory
+        )
+        if clipboardChanged, !didRegisterClipboard {
+            // ほかのショートカットも保存済みの値へ戻し、設定を何も変えない
+            if toggleChanged {
+                shortcutRegistrar.registerShortcut(preferences.shortcut, for: .toggleWindow, action: onToggleWindow)
+            }
+            if screenshotChanged {
+                restoreSavedScreenshotShortcut()
+            }
+            restoreSavedClipboardShortcut()
+            clipboardErrorMessage = localization.localized(
+                "Could not register this shortcut. It may already be used by another app."
+            )
             return false
         }
 
@@ -387,6 +483,11 @@ final class SettingsViewModel: ObservableObject {
         preferences.setScreenshotFileNameTemplate(screenshotFileNameTemplate)
         preferences.setOpenEditorAfterScreenshot(openEditorAfterScreenshot)
         preferences.setImageDoubleClickAction(imageDoubleClickAction)
+        preferences.setClipboardHistoryShortcut(clipboardHistoryShortcut)
+        preferences.setClipboardHistoryEnabled(clipboardHistoryEnabled)
+        preferences.setClipboardHistoryLimits(text: clipboardTextHistoryLimit, image: clipboardImageHistoryLimit)
+        clipboardTextHistoryLimit = preferences.clipboardTextHistoryLimit
+        clipboardImageHistoryLimit = preferences.clipboardImageHistoryLimit
         // 空欄で保存したときは既定の書式が欄に戻る
         screenshotFileNameTemplate = preferences.screenshotFileNameTemplate
         localization.language = language
@@ -448,6 +549,14 @@ final class SettingsViewModel: ObservableObject {
             return false
         }
         return true
+    }
+
+    private func restoreSavedClipboardShortcut() {
+        shortcutRegistrar.registerShortcut(
+            preferences.registeredClipboardHistoryShortcut,
+            for: .showClipboardHistory,
+            action: onShowClipboardHistory
+        )
     }
 
     private func restoreSavedScreenshotShortcut() {

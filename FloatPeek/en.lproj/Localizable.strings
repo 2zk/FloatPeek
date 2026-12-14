@@ -199,3 +199,27 @@
 "Could not read the QR code." = "Could not read the QR code.";
 "Copied" = "Copied";
 "Close" = "Close";
+
+/* クリップボード履歴 */
+"Clipboard" = "Clipboard";
+"Clipboard History" = "Clipboard History";
+"Images" = "Images";
+"No copied text yet" = "No copied text yet";
+"No copied images yet" = "No copied images yet";
+"Items you copy will appear here." = "Items you copy will appear here.";
+"↩ Paste   1–9 Paste item   ⇥ Switch tab   ⌘⌫ Delete   esc Close" = "↩ Paste   1–9 Paste item   ⇥ Switch tab   ⌘⌫ Delete   esc Close";
+"Keep a history of copied text and images" = "Keep a history of copied text and images";
+"Items that password managers mark as confidential and copied files are not recorded." = "Items that password managers mark as confidential and copied files are not recorded.";
+"Clear History…" = "Clear History…";
+"Clear History" = "Clear History";
+"Clear all clipboard history?" = "Clear all clipboard history?";
+"This cannot be undone." = "This cannot be undone.";
+"Clipboard History Shortcut" = "Clipboard History Shortcut";
+"Press the shortcut while typing to show the history at the text cursor." = "Press the shortcut while typing to show the history at the text cursor.";
+"This shortcut is already used by another FloatPeek shortcut." = "This shortcut is already used by another FloatPeek shortcut.";
+"Accessibility" = "Accessibility";
+"Not allowed. Items are copied but not pasted automatically." = "Not allowed. Items are copied but not pasted automatically.";
+"Needed to paste into the front app and to find the text cursor." = "Needed to paste into the front app and to find the text cursor.";
+"History Size" = "History Size";
+"items" = "items";
+"When the history is full, the oldest items are removed." = "When the history is full, the oldest items are removed.";

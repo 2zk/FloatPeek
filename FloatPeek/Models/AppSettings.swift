@@ -405,6 +405,102 @@ struct AppSettings {
             .flatMap(ScreenshotFileFormat.init(rawValue:)) ?? .png
     }
 
+    // MARK: - クリップボード履歴
+
+    static let clipboardHistoryEnabledKey = "clipboardHistoryEnabled"
+    static let clipboardTextHistoryLimitKey = "clipboardTextHistoryLimit"
+    static let clipboardImageHistoryLimitKey = "clipboardImageHistoryLimit"
+    static let clipboardHistoryShortcutKeyCodeKey = "clipboardHistoryShortcutKeyCode"
+    static let clipboardHistoryShortcutModifiersKey = "clipboardHistoryShortcutModifiers"
+    static let clipboardHistoryLastKindKey = "clipboardHistoryLastKind"
+
+    /// 表示切り替えの ⌘⇧1 と並べる。⌘⇧V は多くのアプリの「スタイルなしで貼り付け」とぶつかるため避ける
+    static let defaultClipboardHistoryShortcut = KeyboardShortcut(
+        keyCode: UInt32(kVK_ANSI_2),
+        carbonModifiers: UInt32(cmdKey | shiftKey)
+    )
+
+    static func loadClipboardHistoryEnabled(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> Bool {
+        userDefaults.object(forKey: clipboardHistoryEnabledKey) as? Bool ?? true
+    }
+
+    static func saveClipboardHistoryEnabled(
+        _ isEnabled: Bool,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(isEnabled, forKey: clipboardHistoryEnabledKey)
+    }
+
+    static func loadClipboardTextHistoryLimit(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> Int {
+        ClipboardHistoryStore.clampedTextLimit(
+            userDefaults.object(forKey: clipboardTextHistoryLimitKey) as? Int
+                ?? ClipboardHistoryStore.defaultTextLimit
+        )
+    }
+
+    static func saveClipboardTextHistoryLimit(
+        _ limit: Int,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(ClipboardHistoryStore.clampedTextLimit(limit), forKey: clipboardTextHistoryLimitKey)
+    }
+
+    static func loadClipboardImageHistoryLimit(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> Int {
+        ClipboardHistoryStore.clampedImageLimit(
+            userDefaults.object(forKey: clipboardImageHistoryLimitKey) as? Int
+                ?? ClipboardHistoryStore.defaultImageLimit
+        )
+    }
+
+    static func saveClipboardImageHistoryLimit(
+        _ limit: Int,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(ClipboardHistoryStore.clampedImageLimit(limit), forKey: clipboardImageHistoryLimitKey)
+    }
+
+    static func loadClipboardHistoryShortcut(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> KeyboardShortcut {
+        KeyboardShortcut.loadOptional(
+            keyCodeKey: clipboardHistoryShortcutKeyCodeKey,
+            modifiersKey: clipboardHistoryShortcutModifiersKey,
+            from: userDefaults
+        ) ?? defaultClipboardHistoryShortcut
+    }
+
+    static func saveClipboardHistoryShortcut(
+        _ shortcut: KeyboardShortcut,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        shortcut.save(
+            keyCodeKey: clipboardHistoryShortcutKeyCodeKey,
+            modifiersKey: clipboardHistoryShortcutModifiersKey,
+            to: userDefaults
+        )
+    }
+
+    /// 前回開いていた履歴のタブ。保存されていないか知らない値ならテキスト
+    static func loadClipboardHistoryLastKind(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> ClipboardHistoryKind {
+        userDefaults.string(forKey: clipboardHistoryLastKindKey)
+            .flatMap(ClipboardHistoryKind.init(rawValue:)) ?? .text
+    }
+
+    static func saveClipboardHistoryLastKind(
+        _ kind: ClipboardHistoryKind,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        userDefaults.set(kind.rawValue, forKey: clipboardHistoryLastKindKey)
+    }
+
     static func saveAnnotationSaveFormat(
         _ format: ScreenshotFileFormat,
         to userDefaults: PreferencesStoring = AppEnvironment.preferences

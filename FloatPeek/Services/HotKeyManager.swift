@@ -9,6 +9,8 @@ enum HotKeyAction: UInt32, CaseIterable {
     case captureScreenshot = 2
     /// 範囲選択中の Esc。選択画面がキー入力を受け取れなくなっても閉じられるよう、選択中だけ登録する
     case cancelScreenshot = 3
+    /// クリップボード履歴のポップアップ
+    case showClipboardHistory = 4
 }
 
 @MainActor
