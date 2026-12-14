@@ -158,6 +158,137 @@ final class AnnotationDocumentTests: XCTestCase {
         XCTAssertTrue(document.canUndo)
     }
 
+    // MARK: - 回転
+
+    func testRotateClockwiseSwapsSizeAndMovesAnnotations() {
+        let document = makeDocument()
+        document.add(makeRectangle())
+        document.markExported()
+
+        document.rotate(.clockwise)
+
+        XCTAssertEqual(document.quarterTurns, 1)
+        XCTAssertEqual(document.metrics.imageSize, CGSize(width: 100, height: 200))
+        XCTAssertEqual(document.image.width, 100)
+        XCTAssertEqual(document.image.height, 200)
+        // 200×100 の画像を時計回りに回すと、(x, y) は (100 - y, x) へ移る
+        XCTAssertEqual(document.annotations.first?.start, CGPoint(x: 80, y: 10))
+        XCTAssertEqual(document.annotations.first?.end, CGPoint(x: 30, y: 60))
+        XCTAssertTrue(document.hasUnexportedChanges)
+    }
+
+    func testRotateCounterclockwiseMovesAnnotations() {
+        let document = makeDocument()
+        document.add(makeRectangle())
+
+        document.rotate(.counterclockwise)
+
+        XCTAssertEqual(document.quarterTurns, 3)
+        XCTAssertEqual(document.metrics.imageSize, CGSize(width: 100, height: 200))
+        // 反時計回りでは、(x, y) は (y, 200 - x) へ移る
+        XCTAssertEqual(document.annotations.first?.start, CGPoint(x: 20, y: 190))
+        XCTAssertEqual(document.annotations.first?.end, CGPoint(x: 70, y: 140))
+    }
+
+    func testRotationIsUndoableTogetherWithAnnotations() {
+        let document = makeDocument()
+        let rectangle = makeRectangle()
+        document.add(rectangle)
+        document.markExported()
+
+        document.rotate(.clockwise)
+        document.undo()
+
+        XCTAssertEqual(document.quarterTurns, 0)
+        XCTAssertEqual(document.metrics.imageSize, CGSize(width: 200, height: 100))
+        XCTAssertEqual(document.image.width, 200)
+        XCTAssertEqual(document.annotations, [rectangle])
+        XCTAssertFalse(document.hasUnexportedChanges)
+
+        document.redo()
+        XCTAssertEqual(document.quarterTurns, 1)
+        XCTAssertEqual(document.image.width, 100)
+        XCTAssertEqual(document.annotations.first?.start, CGPoint(x: 80, y: 10))
+    }
+
+    func testRotatingFourTimesReturnsToOriginal() {
+        let document = makeDocument()
+        let rectangle = makeRectangle()
+        document.add(rectangle)
+
+        for _ in 0..<4 {
+            document.rotate(.clockwise)
+        }
+
+        XCTAssertEqual(document.quarterTurns, 0)
+        XCTAssertEqual(document.metrics.imageSize, CGSize(width: 200, height: 100))
+        XCTAssertEqual(document.annotations, [rectangle])
+    }
+
+    func testRotationKeepsTextHorizontalAroundRotatedCenter() throws {
+        let document = makeDocument()
+        let text = Annotation(
+            kind: .text,
+            start: CGPoint(x: 20, y: 30),
+            end: CGPoint(x: 20, y: 30),
+            color: .red,
+            strokeWidth: .medium,
+            text: "A"
+        )
+        document.add(text)
+        let oldFrame = AnnotationLayout.textFrame(for: text, metrics: document.metrics)
+
+        document.rotate(.clockwise)
+
+        let rotated = try XCTUnwrap(document.annotations.first)
+        let newFrame = AnnotationLayout.textFrame(for: rotated, metrics: document.metrics)
+        let expectedCenter = ImageRotationDirection.clockwise.rotated(oldFrame.center, in: CGSize(width: 200, height: 100))
+        XCTAssertEqual(newFrame.size, oldFrame.size)
+        XCTAssertEqual(newFrame.midX, expectedCenter.x, accuracy: 0.001)
+        XCTAssertEqual(newFrame.midY, expectedCenter.y, accuracy: 0.001)
+        XCTAssertEqual(rotated.text, "A")
+    }
+
+    func testRotationFinishesEmptyTextInput() {
+        let document = makeDocument()
+        let text = Annotation(
+            kind: .text,
+            start: CGPoint(x: 20, y: 30),
+            end: CGPoint(x: 20, y: 30),
+            color: .red,
+            strokeWidth: .medium
+        )
+        document.appendDraft(text)
+        document.editingTextID = text.id
+
+        document.rotate(.clockwise)
+
+        XCTAssertNil(document.editingTextID)
+        XCTAssertTrue(document.annotations.isEmpty)
+        XCTAssertEqual(document.quarterTurns, 1)
+    }
+
+    func testRotatedImageMovesPixels() throws {
+        // 左が赤、右が青の 2×1 画像
+        let image = TestImages.horizontalPair()
+
+        let clockwise = try XCTUnwrap(AnnotationDocument.rotatedImage(image, quarterTurns: 1))
+        XCTAssertEqual(clockwise.width, 1)
+        XCTAssertEqual(clockwise.height, 2)
+        XCTAssertEqual(try TestImages.pixel(in: clockwise, x: 0, y: 0).red, 255)
+        XCTAssertEqual(try TestImages.pixel(in: clockwise, x: 0, y: 1).blue, 255)
+
+        let halfTurn = try XCTUnwrap(AnnotationDocument.rotatedImage(image, quarterTurns: 2))
+        XCTAssertEqual(halfTurn.width, 2)
+        XCTAssertEqual(try TestImages.pixel(in: halfTurn, x: 0, y: 0).blue, 255)
+        XCTAssertEqual(try TestImages.pixel(in: halfTurn, x: 1, y: 0).red, 255)
+
+        let counterclockwise = try XCTUnwrap(AnnotationDocument.rotatedImage(image, quarterTurns: 3))
+        XCTAssertEqual(counterclockwise.height, 2)
+        XCTAssertEqual(try TestImages.pixel(in: counterclockwise, x: 0, y: 0).blue, 255)
+        XCTAssertEqual(try TestImages.pixel(in: counterclockwise, x: 0, y: 1).red, 255)
+    }
+
     private func makeDocument() -> AnnotationDocument {
         AnnotationDocument(
             sourceURL: URL(fileURLWithPath: "/tmp/sample.png"),
@@ -1009,5 +1140,49 @@ enum TestImages {
         context.setFillColor(CGColor(srgbRed: red, green: green, blue: blue, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()!
+    }
+
+    /// 左が赤、右が青の 2×1 画像
+    static func horizontalPair() -> CGImage {
+        let context = CGContext(
+            data: nil,
+            width: 2,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 1, y: 0, width: 1, height: 1))
+        return context.makeImage()!
+    }
+
+    /// 左上原点の (x, y) にある画素の色
+    static func pixel(in image: CGImage, x: Int, y: Int) throws -> (red: UInt8, green: UInt8, blue: UInt8) {
+        var buffer = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(
+            CGContext(
+                data: &buffer,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        )
+        context.draw(
+            image,
+            in: CGRect(
+                x: -CGFloat(x),
+                y: -CGFloat(image.height - 1 - y),
+                width: CGFloat(image.width),
+                height: CGFloat(image.height)
+            )
+        )
+        return (buffer[0], buffer[1], buffer[2])
     }
 }

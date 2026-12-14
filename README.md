@@ -125,7 +125,7 @@ v1.xからv2.0.0へ移行するときは、上記の`brew upgrade`またはGitHu
 | 吹き出し（指したい場所から本体の位置へドラッグ） | `B` |
 | 番号 | `N` |
 
-色は `1`〜`5`（赤・黄・青・緑・黒）で切り替えます。選択中の注釈は `Delete` で削除、`⌘Z` / `⇧⌘Z` で取り消し・やり直しができます。
+色は `1`〜`5`（赤・黄・青・緑・黒）で切り替えます。選択中の注釈は `Delete` で削除、`⌘Z` / `⇧⌘Z` で取り消し・やり直しができます。上部の回転ボタンか `⌘L` / `⌘R` で、画像を注釈ごと左右に 90 度ずつ回せます。
 
 | 操作 | 結果 |
 | --- | --- |
@@ -300,7 +300,7 @@ Ways to open it:
 | Callout (drag from the point to the bubble position) | `B` |
 | Number | `N` |
 
-Switch colors with `1`–`5` (red, yellow, blue, green, black). Press `Delete` to remove the selected annotation, and `⌘Z` / `⇧⌘Z` to undo or redo.
+Switch colors with `1`–`5` (red, yellow, blue, green, black). Press `Delete` to remove the selected annotation, and `⌘Z` / `⇧⌘Z` to undo or redo. Use the rotate buttons in the toolbar or `⌘L` / `⌘R` to rotate the image, annotations included, 90° left or right.
 
 | Action | Result |
 | --- | --- |

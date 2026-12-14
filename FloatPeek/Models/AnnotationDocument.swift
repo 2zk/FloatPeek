@@ -7,8 +7,13 @@ import ImageIO
 @MainActor
 final class AnnotationDocument: ObservableObject {
     let sourceURL: URL
-    let image: CGImage
-    let metrics: AnnotationMetrics
+    /// 開いたときの向きの画像。回転はこの画像から作り直し、何度回しても画質を落とさない
+    let originalImage: CGImage
+    /// いまの向きの画像。表示・書き出し・QR コードの読み取りに使う
+    @Published private(set) var image: CGImage
+    private(set) var metrics: AnnotationMetrics
+    /// 開いたときから時計回りに 90 度ずつ回した回数（0〜3）
+    @Published private(set) var quarterTurns = 0
     /// 元画像の DPI。書き出しでも同じ値を書き込み、貼り付け先での大きさを保つ
     let sourceDPI: CGFloat?
     /// ⌘S の保存方法。撮影直後の画像は元ファイルを上書きする
@@ -42,12 +47,22 @@ final class AnnotationDocument: ObservableObject {
     /// 線の色か太さを変えたときに呼ぶ。次に開いたときの初期値として保存する
     var onStyleChange: ((AnnotationColor, AnnotationStrokeWidth) -> Void)?
 
-    private var undoStack: [[Annotation]] = []
-    private var redoStack: [[Annotation]] = []
-    private var pendingSnapshot: [Annotation]?
+    /// 取り消し・やり直しで戻す状態。回転も注釈と同じ履歴で扱う
+    private struct EditorState: Equatable {
+        var annotations: [Annotation]
+        var quarterTurns: Int
+    }
+
+    private var undoStack: [EditorState] = []
+    private var redoStack: [EditorState] = []
+    private var pendingSnapshot: EditorState?
     private var statusClearTask: Task<Void, Never>?
-    /// 最後にコピーまたは保存したときの注釈
-    private var exportedAnnotations: [Annotation] = []
+    /// 最後にコピーまたは保存したときの状態
+    private var exportedState = EditorState(annotations: [], quarterTurns: 0)
+
+    private var currentState: EditorState {
+        EditorState(annotations: annotations, quarterTurns: quarterTurns)
+    }
 
     init(
         sourceURL: URL,
@@ -59,6 +74,7 @@ final class AnnotationDocument: ObservableObject {
         saveMode: ImageEditorSaveMode = .editedCopy
     ) {
         self.sourceURL = sourceURL
+        self.originalImage = image
         self.image = image
         self.metrics = AnnotationMetrics(
             imageSize: CGSize(width: image.width, height: image.height),
@@ -130,13 +146,13 @@ final class AnnotationDocument: ObservableObject {
 
     // MARK: - コピー・保存していない変更
 
-    /// 最後のコピー・保存より後に注釈が変わっているか
+    /// 最後のコピー・保存より後に注釈か向きが変わっているか
     var hasUnexportedChanges: Bool {
-        annotations != exportedAnnotations
+        currentState != exportedState
     }
 
     func markExported() {
-        exportedAnnotations = annotations
+        exportedState = currentState
         disarmDiscard()
     }
 
@@ -180,7 +196,7 @@ final class AnnotationDocument: ObservableObject {
     /// ドラッグや文字入力など、複数回の更新を1回の取り消し単位にまとめる
     func beginChange() {
         if pendingSnapshot == nil {
-            pendingSnapshot = annotations
+            pendingSnapshot = currentState
         }
     }
 
@@ -190,7 +206,7 @@ final class AnnotationDocument: ObservableObject {
         }
 
         pendingSnapshot = nil
-        guard snapshot != annotations else {
+        guard snapshot != currentState else {
             return
         }
 
@@ -311,7 +327,7 @@ final class AnnotationDocument: ObservableObject {
             return
         }
 
-        redoStack.append(annotations)
+        redoStack.append(currentState)
         restore(snapshot)
         disarmDiscard()
     }
@@ -322,9 +338,34 @@ final class AnnotationDocument: ObservableObject {
             return
         }
 
-        undoStack.append(annotations)
+        undoStack.append(currentState)
         restore(snapshot)
         disarmDiscard()
+    }
+
+    // MARK: - 回転
+
+    /// 画像を 90 度回す。注釈も画像と一緒に回し、1回の取り消し単位にする
+    func rotate(_ direction: ImageRotationDirection) {
+        finishPendingChange()
+        let turns = (quarterTurns + direction.quarterTurns) % 4
+        guard let rotatedImage = Self.rotatedImage(originalImage, quarterTurns: turns) else {
+            NSLog("FloatPeek: failed to rotate the image.")
+            return
+        }
+
+        let oldMetrics = metrics
+        let newMetrics = AnnotationMetrics(
+            imageSize: CGSize(width: rotatedImage.width, height: rotatedImage.height),
+            pixelsPerPoint: oldMetrics.pixelsPerPoint
+        )
+        let rotatedAnnotations = annotations.map {
+            Self.rotated($0, direction: direction, from: oldMetrics, to: newMetrics)
+        }
+        performChange {
+            setImage(rotatedImage, quarterTurns: turns)
+            annotations = rotatedAnnotations
+        }
     }
 
     func showStatus(_ message: String, duration: Double = 2) {
@@ -376,11 +417,91 @@ final class AnnotationDocument: ObservableObject {
         endChange()
     }
 
-    private func restore(_ snapshot: [Annotation]) {
-        annotations = snapshot
+    private func restore(_ snapshot: EditorState) {
+        if snapshot.quarterTurns != quarterTurns {
+            guard let restoredImage = Self.rotatedImage(originalImage, quarterTurns: snapshot.quarterTurns) else {
+                NSLog("FloatPeek: failed to rotate the image.")
+                return
+            }
+            setImage(restoredImage, quarterTurns: snapshot.quarterTurns)
+        }
+        annotations = snapshot.annotations
         if let selectedID, annotation(withID: selectedID) == nil {
             self.selectedID = nil
         }
+    }
+
+    private func setImage(_ newImage: CGImage, quarterTurns turns: Int) {
+        metrics = AnnotationMetrics(
+            imageSize: CGSize(width: newImage.width, height: newImage.height),
+            pixelsPerPoint: metrics.pixelsPerPoint
+        )
+        quarterTurns = turns
+        image = newImage
+    }
+
+    /// 画像を 90 度回したときの注釈。テキストは横書きのまま、枠の中心を回した位置へ置く
+    private static func rotated(
+        _ annotation: Annotation,
+        direction: ImageRotationDirection,
+        from oldMetrics: AnnotationMetrics,
+        to newMetrics: AnnotationMetrics
+    ) -> Annotation {
+        let imageSize = oldMetrics.imageSize
+        var copy = annotation
+        switch annotation.kind {
+        case .text:
+            let frame = AnnotationLayout.textFrame(for: annotation, metrics: oldMetrics)
+            let center = direction.rotated(frame.center, in: imageSize)
+            let start = CGPoint(x: center.x - frame.width / 2, y: center.y - frame.height / 2)
+            copy = annotation.translated(by: CGVector(dx: start.x - annotation.start.x, dy: start.y - annotation.start.y))
+        case .rectangle, .filledRectangle, .arrow, .callout, .badge:
+            copy.start = direction.rotated(annotation.start, in: imageSize)
+            copy.end = direction.rotated(annotation.end, in: imageSize)
+        }
+        // 縦横が入れ替わって画像の端からはみ出す分を内側へ寄せ、その位置を座標へ書き戻す
+        return AnnotationLayout.normalized(copy, metrics: newMetrics)
+    }
+
+    /// 元の画像を時計回りに 90 度 × `quarterTurns` 回した画像を作る
+    nonisolated static func rotatedImage(_ image: CGImage, quarterTurns: Int) -> CGImage? {
+        let turns = ((quarterTurns % 4) + 4) % 4
+        guard turns != 0 else {
+            return image
+        }
+
+        let width = CGFloat(image.width)
+        let height = CGFloat(image.height)
+        let swapsSides = turns % 2 == 1
+        let colorSpace = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
+            ?? CGColorSpace(name: CGColorSpace.sRGB)
+        guard let colorSpace,
+              let context = CGContext(
+                data: nil,
+                width: swapsSides ? image.height : image.width,
+                height: swapsSides ? image.width : image.height,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else {
+            return nil
+        }
+
+        // CGContext は左下原点・y 上向き。見た目で時計回りに回すよう、各向きの変換を当てる
+        let transform: CGAffineTransform
+        switch turns {
+        case 1:
+            transform = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: width)
+        case 2:
+            transform = CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: width, ty: height)
+        default:
+            transform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: height, ty: 0)
+        }
+        context.interpolationQuality = .none
+        context.concatenate(transform)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
     }
 
     /// 画像の DPI を読む。Retina のスクショは 144 になる。情報がなければ nil

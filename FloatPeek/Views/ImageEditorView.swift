@@ -8,7 +8,7 @@ struct ImageEditorView: View {
     let onClose: () -> Void
 
     @State private var isQRSheetPresented = false
-    /// nil は未読み取り。画像は編集中に変わらないので、結果を覚えて2回目は読み直さない
+    /// nil は未読み取り。結果を覚えて2回目は読み直さない（回転すると並び順が変わるので読み直す）
     @State private var qrScanState: QRScanState?
 
     var body: some View {
@@ -51,6 +51,9 @@ struct ImageEditorView: View {
             bottomBar
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
+        }
+        .onChange(of: document.quarterTurns) { _, _ in
+            qrScanState = nil
         }
         .sheet(isPresented: $isQRSheetPresented) {
             QRCodeResultSheet(state: qrScanState ?? .scanning) {
@@ -123,6 +126,19 @@ struct ImageEditorView: View {
             .help(localized("Line Width"))
 
             Spacer(minLength: 0)
+
+            ForEach(ImageRotationDirection.allCases, id: \.self) { direction in
+                Button {
+                    document.rotate(direction)
+                } label: {
+                    Image(systemName: direction.symbolName)
+                }
+                .help("\(localized(direction.titleKey)) (\(direction.shortcutLabel))")
+                .accessibilityLabel(localized(direction.titleKey))
+            }
+
+            Divider()
+                .frame(height: 20)
 
             Button {
                 readQRCode()

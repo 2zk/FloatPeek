@@ -184,6 +184,10 @@
 /* 注釈エディタ：保存形式 */
 "File format for Save Copy" = "File format for Save Copy";
 
+/* 注釈エディタ：回転 */
+"Rotate Left" = "Rotate Left";
+"Rotate Right" = "Rotate Right";
+
 /* 注釈エディタ：QR コード読み取り */
 "Read QR Code" = "Read QR Code";
 "QR Code" = "QR Code";

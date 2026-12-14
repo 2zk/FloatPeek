@@ -177,6 +177,52 @@ enum AnnotationStrokeWidth: Int, CaseIterable, Identifiable {
     }
 }
 
+/// 画像を 90 度回す向き
+enum ImageRotationDirection: CaseIterable {
+    case counterclockwise
+    case clockwise
+
+    /// 時計回りに数えた 90 度の回数
+    var quarterTurns: Int {
+        switch self {
+        case .clockwise: 1
+        case .counterclockwise: 3
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .counterclockwise: "rotate.left"
+        case .clockwise: "rotate.right"
+        }
+    }
+
+    var titleKey: String {
+        switch self {
+        case .counterclockwise: "Rotate Left"
+        case .clockwise: "Rotate Right"
+        }
+    }
+
+    /// プレビューと同じ ⌘L / ⌘R
+    var shortcutLabel: String {
+        switch self {
+        case .counterclockwise: "⌘L"
+        case .clockwise: "⌘R"
+        }
+    }
+
+    /// 回す前の画像（大きさ `imageSize`、左上原点）の点が、回した後の画像でどこへ移るか
+    func rotated(_ point: CGPoint, in imageSize: CGSize) -> CGPoint {
+        switch self {
+        case .clockwise:
+            CGPoint(x: imageSize.height - point.y, y: point.x)
+        case .counterclockwise:
+            CGPoint(x: point.y, y: imageSize.width - point.x)
+        }
+    }
+}
+
 /// 画像のピクセル座標（左上原点）で表す注釈
 struct Annotation: Identifiable, Equatable {
     let id: UUID

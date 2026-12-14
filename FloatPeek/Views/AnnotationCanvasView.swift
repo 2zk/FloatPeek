@@ -485,6 +485,12 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate, NSUserInterface
         case (kVK_ANSI_C, .command):
             copy(nil)
             return true
+        case (kVK_ANSI_L, .command):
+            rotate(.counterclockwise)
+            return true
+        case (kVK_ANSI_R, .command):
+            rotate(.clockwise)
+            return true
         default:
             return super.performKeyEquivalent(with: event)
         }
@@ -505,6 +511,15 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate, NSUserInterface
             return
         }
         document.redo()
+    }
+
+    private func rotate(_ direction: ImageRotationDirection) {
+        // ドラッグ中に回すと、つかんでいる注釈の座標がずれるため無視する
+        guard isIdle else {
+            return
+        }
+        document.disarmDiscard()
+        document.rotate(direction)
     }
 
     @objc func copy(_ sender: Any?) {
