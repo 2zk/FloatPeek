@@ -1062,9 +1062,9 @@ Apple Developer Programには加入せず、Apple公証も行わない。配布�
 
 プライバシー許可（画面収録など）は署名の証明書に結び付く。同じ証明書で署名し続けることで、アップデート後も許可を引き継ぐ。証明書（鍵）を作り直すと、名前が同じでも利用者全員の許可が無効になるため、証明書と鍵は変更せず安全にバックアップする。ad-hoc署名の旧版から更新したときだけ、許可をやり直す必要がある。
 
-ローカルビルドで `FLOATPEEK_SIGNING_IDENTITY` を指定しない場合はad-hoc署名（`-`）になる。リリースワークフローは、Repository Secretの証明書を `Scripts/import-signing-certificate.sh` で一時キーチェーンへ読み込み、`FLOATPEEK_SIGNING_IDENTITY=FloatPeek Code Signing` で署名する。
+ローカルビルドで `FLOATPEEK_SIGNING_IDENTITY` を指定しない場合はad-hoc署名（`-`）になる。リリースワークフローは、Repository Secretの証明書を一時キーチェーンへ読み込み、`FLOATPEEK_SIGNING_IDENTITY=FloatPeek Code Signing` で署名する。
 
-証明書は名前だけでなく、`Scripts/lib/release-config.sh` に固定した SHA-256 フィンガープリント（`FLOATPEEK_SIGNING_CERTIFICATE_SHA256`、DER 形式の証明書全体。公開情報）で照合する。読み込み直後と、出来上がったアプリ（本体と Sparkle の Autoupdate・Updater.app・XPC サービス・フレームワーク）の検証の両方で照合し、違えばリリースを止める。証明書を作り直すときは、利用者の許可がやり直しになることを確かめたうえでこの値を更新する。
+証明書は名前だけでなく、`Scripts/lib/release-config.sh` に固定した SHA-256 フィンガープリント（`FLOATPEEK_SIGNING_CERTIFICATE_SHA256`、DER 形式の証明書全体。公開情報）で照合する。出来上がったアプリ（本体と Sparkle の Autoupdate・Updater.app・XPC サービス・フレームワーク）の検証で照合し、違えばリリースを止める。`Scripts/import-signing-certificate.sh` は p12 を一時キーチェーンへ読み込み、名前とフィンガープリントを照合する共通処理で、リリースワークフローからはまだ使っていない。証明書を作り直すときは、利用者の許可がやり直しになることを確かめたうえでこの値を更新する。
 
 Hardened Runtimeは有効に保つ。自己署名・ad-hoc署名ではアプリ本体とSparkle frameworkに共通のTeam IDを付与できないため、Release構成には`com.apple.security.cs.disable-library-validation` entitlementを付与し、Sparkleの動的読み込みを許可する。
 
@@ -1196,12 +1196,10 @@ SPARKLE_PUBLIC_ED_KEY="<公開鍵>" ./Scripts/build-release.sh 2.0.0
 
 `.github/workflows/release.yml`は`v*`タグpushで起動する。正式なタグ形式は`vX.Y.Z`。`validate`、`publish`、`update-homebrew`の3ジョブを順番に実行し、検証が完了するまで外部公開処理を行わない。
 
-タグを作る前に、`main` で手動実行（`workflow_dispatch`）して `validate` だけを試せる。手動実行ではタグ形式の確認を省き、`publish` と `update-homebrew` は動かない。Secret の誤りや証明書の差し替えを、タグを消費する前に見つけるため。
-
 ワークフロー:
 
-1. `validate`: タグ形式とSecret、シェルスクリプト、全テストを検証し、署名証明書を一時キーチェーンへ読み込んでフィンガープリントを照合したうえで、本番と同じ証明書と使い捨てEdDSA鍵でリリースパイプラインを検証
-2. `publish`: 署名証明書を一時キーチェーンへ読み込んで照合し、arm64・自己署名のアプリ、ZIP、手動インストール用DMG、EdDSA署名済みappcast、リリースノートを生成
+1. `validate`: タグ形式とSecret、シェルスクリプト、全テスト、使い捨て鍵によるリリースパイプラインを検証
+2. `publish`: 署名証明書を一時キーチェーンへ読み込み、arm64・自己署名のアプリ、ZIP、手動インストール用DMG、EdDSA署名済みappcast、リリースノートを生成
 3. `publish`: GitHub Releaseをドラフトで作り、全アセット確認後に公開
 4. `update-homebrew`: 公開済みchecksumからHomebrew Caskを生成・検証
 5. `update-homebrew`: `2zk/homebrew-tap`の`Casks/floatpeek.rb`を更新
@@ -1252,9 +1250,8 @@ Cask は次を定義する。
 
 1. 対象変更を `main` に反映する。
 2. 全テストを成功させる。
-3. `Release` ワークフローを `main` で手動実行し、`validate` の成功を確かめる（`gh workflow run release.yml --ref main`）。
-4. 未公開のバージョンタグを作成する。
-5. タグを push する。
+3. 未公開のバージョンタグを作成する。
+4. タグを push する。
 
 ```sh
 git tag v2.0.0
