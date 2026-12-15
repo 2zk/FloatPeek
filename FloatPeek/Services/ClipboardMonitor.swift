@@ -138,6 +138,8 @@ final class ClipboardHistoryController {
         store: ClipboardHistoryStore = .shared
     ) {
         cancellables = []
+        // 強制終了やクラッシュでは終了時の削除が動かないため、前回の履歴が残っていれば起動時に消す
+        clearOnQuitIfNeeded(preferences: preferences, store: store)
 
         preferences.$clipboardHistoryEnabled
             .removeDuplicates()
@@ -185,7 +187,7 @@ final class ClipboardHistoryController {
             .store(in: &cancellables)
     }
 
-    /// 終了時に履歴を消す設定なら消す。アプリの終了処理から呼ぶ
+    /// 終了時に履歴を消す設定なら消す。アプリの終了処理と、異常終了に備えて起動時（`start`）に呼ぶ
     func clearOnQuitIfNeeded(
         preferences: AppPreferences = .shared,
         store: ClipboardHistoryStore = .shared

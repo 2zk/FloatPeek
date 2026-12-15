@@ -931,6 +931,33 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertEqual(context.appPreferences.clipboardTextHistoryLimit, 100)
     }
 
+    func testClipboardFailureAfterSwappingShortcutsRestoresBothSwappedShortcuts() {
+        let context = makeContext()
+        let toggleShortcut = context.viewModel.shortcut
+        context.viewModel.screenshotShortcut = screenshotShortcut
+        XCTAssertTrue(context.viewModel.save())
+
+        // 表示切り替えと撮影を入れ替え、同時にクリップボードを登録できないキーへ変える
+        let failing = TestShortcutRegistrar(failingIDs: [.showClipboardHistory])
+        let failingContext = makeContext(shortcutRegistrar: failing, preferences: context.preferences)
+        _ = failing.registerShortcut(toggleShortcut, for: .toggleWindow) {}
+        _ = failing.registerShortcut(screenshotShortcut, for: .captureScreenshot) {}
+        failingContext.viewModel.shortcut = screenshotShortcut
+        failingContext.viewModel.screenshotShortcut = toggleShortcut
+        failingContext.viewModel.clipboardHistoryShortcut = KeyboardShortcut(
+            keyCode: UInt32(kVK_ANSI_V),
+            carbonModifiers: UInt32(cmdKey | optionKey)
+        )
+
+        XCTAssertFalse(failingContext.viewModel.save())
+
+        XCTAssertEqual(failing.registrations[.toggleWindow], toggleShortcut)
+        XCTAssertEqual(failing.registrations[.captureScreenshot], screenshotShortcut)
+        XCTAssertEqual(failingContext.appPreferences.shortcut, toggleShortcut)
+        XCTAssertEqual(failingContext.appPreferences.screenshotShortcut, screenshotShortcut)
+        XCTAssertNotNil(failingContext.viewModel.clipboardErrorMessage)
+    }
+
     func testClipboardLimitsAreSavedClamped() {
         let context = makeContext()
         context.viewModel.clipboardTextHistoryLimit = 30

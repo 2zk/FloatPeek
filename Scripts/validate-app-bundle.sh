@@ -33,9 +33,52 @@ if [[ "$FLOATPEEK_SIGNING_IDENTITY" == "-" ]]; then
     echo "配布アプリはad-hoc署名である必要があります。" >&2
     exit 65
   fi
-elif ! grep -Fxq "Authority=$FLOATPEEK_SIGNING_IDENTITY" <<<"$signature_details"; then
-  echo "配布アプリが指定の証明書で署名されていません: $FLOATPEEK_SIGNING_IDENTITY" >&2
-  exit 65
+else
+  if ! grep -Fxq "Authority=$FLOATPEEK_SIGNING_IDENTITY" <<<"$signature_details"; then
+    echo "配布アプリが指定の証明書で署名されていません: $FLOATPEEK_SIGNING_IDENTITY" >&2
+    exit 65
+  fi
+
+  expected_certificate_sha256="$(tr '[:upper:]' '[:lower:]' <<<"$FLOATPEEK_SIGNING_CERTIFICATE_SHA256")"
+  if [[ ! "$expected_certificate_sha256" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "release-config.sh の FLOATPEEK_SIGNING_CERTIFICATE_SHA256 が SHA-256 の形式ではありません。" >&2
+    exit 65
+  fi
+
+  certificate_directory="$(mktemp -d "${TMPDIR:-/tmp}/floatpeek-certificates.XXXXXX")"
+  trap 'rm -rf "$certificate_directory"' EXIT
+
+  # 画面収録の許可は証明書に結び付くため、名前だけでなく証明書そのものを照合する。
+  # Sparkle の部品も同じ証明書で署名されていないと、更新処理が動かない
+  if [[ ! -d "$sparkle_framework_path/Versions/Current" ]]; then
+    echo "Sparkle.frameworkが配布アプリに含まれていません。" >&2
+    exit 65
+  fi
+  sparkle_version_path="$(cd "$sparkle_framework_path/Versions/Current" && pwd -P)"
+  certificate_targets=(
+    "$app_path"
+    "$sparkle_version_path"
+    "$sparkle_version_path/Autoupdate"
+    "$sparkle_version_path/Updater.app"
+    "$sparkle_version_path/XPCServices/Downloader.xpc"
+    "$sparkle_version_path/XPCServices/Installer.xpc"
+  )
+  for certificate_target in "${certificate_targets[@]}"; do
+    rm -f "$certificate_directory"/certificate*
+    if ! codesign -d --extract-certificates="$certificate_directory/certificate" "$certificate_target" 2>/dev/null ||
+      [[ ! -f "$certificate_directory/certificate0" ]]; then
+      echo "署名証明書を取り出せません: $certificate_target" >&2
+      exit 65
+    fi
+
+    actual_certificate_sha256="$(shasum -a 256 "$certificate_directory/certificate0" | awk '{print $1}')"
+    if [[ "$actual_certificate_sha256" != "$expected_certificate_sha256" ]]; then
+      echo "配布に使ってきた証明書と違う証明書で署名されています: $certificate_target" >&2
+      echo "  期待: $expected_certificate_sha256" >&2
+      echo "  実際: $actual_certificate_sha256" >&2
+      exit 65
+    fi
+  done
 fi
 
 entitlement_details="$(codesign -d --entitlements - "$app_path" 2>&1)"

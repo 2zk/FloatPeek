@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+  # タグを作る前に main で手動実行し、署名を含む validate だけを試す。publish 以降はタグのときだけ動く
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,16 +35,18 @@ jobs:
         run: |
           set -euo pipefail
 
-          version="${GITHUB_REF_NAME#v}"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "タグは vX.Y.Z 形式で指定してください: $GITHUB_REF_NAME" >&2
-            exit 1
-          fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "タグは vX.Y.Z 形式で指定してください: $GITHUB_REF_NAME" >&2
+              exit 1
+            fi
 
-          major_version="${version%%.*}"
-          if (( 10#$major_version < 2 )); then
-            echo "arm64 専用リリースは v2.0.0 以降に限定します: $GITHUB_REF_NAME" >&2
-            exit 1
+            major_version="${version%%.*}"
+            if (( 10#$major_version < 2 )); then
+              echo "arm64 専用リリースは v2.0.0 以降に限定します: $GITHUB_REF_NAME" >&2
+              exit 1
+            fi
           fi
 
           required_variables=(
@@ -58,7 +62,6 @@ jobs:
             fi
           done
 
-          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: シェルスクリプトを検証
         run: |
@@ -75,11 +78,25 @@ jobs:
             -destination "platform=macOS" \
             -derivedDataPath .build/DerivedData
 
+      # タグの公開処理より前に、本番と同じ証明書での署名と照合まで試す
+      - name: 署名証明書を一時キーチェーンへ読み込む
+        env:
+          SIGNING_CERT_P12_BASE64: ${{ secrets.SIGNING_CERT_P12_BASE64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: ./Scripts/import-signing-certificate.sh "$RUNNER_TEMP/floatpeek-signing.keychain-db"
+
       - name: リリースパイプラインを検証
+        env:
+          FLOATPEEK_SIGNING_IDENTITY: FloatPeek Code Signing
         run: ./Scripts/validate-release-pipeline.sh
+
+      - name: 一時キーチェーンを削除
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/floatpeek-signing.keychain-db" 2>/dev/null || true
 
   publish:
     needs: validate
+    if: github.ref_type == 'tag'
     runs-on: macos-15
     permissions:
       contents: write
@@ -96,33 +113,7 @@ jobs:
         env:
           SIGNING_CERT_P12_BASE64: ${{ secrets.SIGNING_CERT_P12_BASE64 }}
           SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          keychain_path="$RUNNER_TEMP/floatpeek-signing.keychain-db"
-          keychain_password="$(uuidgen)"
-          certificate_path="$RUNNER_TEMP/floatpeek-signing.p12"
-
-          printf '%s' "$SIGNING_CERT_P12_BASE64" | base64 --decode > "$certificate_path"
-          security create-keychain -p "$keychain_password" "$keychain_path"
-          security set-keychain-settings -lut 3600 "$keychain_path"
-          security unlock-keychain -p "$keychain_password" "$keychain_path"
-          security import "$certificate_path" \
-            -k "$keychain_path" \
-            -P "$SIGNING_CERT_PASSWORD" \
-            -T /usr/bin/codesign
-          security set-key-partition-list \
-            -S apple-tool:,apple: \
-            -s -k "$keychain_password" \
-            "$keychain_path" > /dev/null
-          security list-keychains -d user -s "$keychain_path" $(security list-keychains -d user | tr -d '"')
-          rm -f "$certificate_path"
-
-          if ! security find-identity -p codesigning "$keychain_path" | grep -Fq '"FloatPeek Code Signing"'; then
-            echo "署名証明書 FloatPeek Code Signing を読み込めません。" >&2
-            exit 1
-          fi
+        run: ./Scripts/import-signing-certificate.sh "$RUNNER_TEMP/floatpeek-signing.keychain-db"
 
       - name: 自己署名証明書でリリースを作成
         env:
@@ -229,8 +220,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$GITHUB_REF_NAME" --draft=false
 
+      - name: 一時キーチェーンを削除
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/floatpeek-signing.keychain-db" 2>/dev/null || true
+
   update-homebrew:
     needs: publish
+    if: github.ref_type == 'tag'
     runs-on: macos-15
 
     steps:

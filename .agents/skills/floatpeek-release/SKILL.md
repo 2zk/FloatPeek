@@ -48,6 +48,8 @@ xcodebuild test \
 - `origin/main`へpushする。
 - pushで開始した `CI` Workflowを特定し、全ジョブが成功するまで監視する。
 - CIが失敗した場合はタグを作らず、`gh run view <run-id> --log-failed` で原因を確認して修正する。
+- CI成功後、`gh workflow run release.yml --ref main` で `Release` Workflowを手動実行し、`validate` ジョブの成功を確認する。本番の署名証明書の読み込み、フィンガープリント照合、署名付きのパイプライン検証をタグ作成前に済ませるため。手動実行では `publish` と `update-homebrew` は動かない。
+- 証明書のフィンガープリント不一致で失敗した場合は、`Scripts/lib/release-config.sh` の値を書き換えて通さない。証明書を差し替えると利用者の画面収録の許可が引き継がれないため、ユーザーへ報告して判断を仰ぐ。
 
 ## 4. バージョンタグを公開する
 

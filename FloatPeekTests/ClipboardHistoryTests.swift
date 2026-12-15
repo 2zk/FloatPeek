@@ -734,6 +734,40 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertTrue(store.textClips.isEmpty, "終了時に消す設定なら消す")
     }
 
+    func testStartingClearsHistoryLeftByAbnormalQuitWhenClearOnQuitIsOn() {
+        let preferences = AppPreferences(userDefaults: InMemoryPreferences())
+        var options = preferences.clipboardHistoryOptions
+        options.clearsOnQuit = true
+        preferences.setClipboardHistoryOptions(options)
+
+        // 強制終了などで終了時の削除が動かず、前回の履歴がディスクに残っている
+        let previousStore = ClipboardHistoryStore(directory: directory)
+        previousStore.addText("left by crash")
+        let store = ClipboardHistoryStore(directory: directory)
+        XCTAssertEqual(store.textClips.map(\.text), ["left by crash"])
+
+        let monitor = ClipboardMonitor(pasteboard: makePasteboard(), store: store)
+        let controller = ClipboardHistoryController()
+        controller.start(preferences: preferences, monitor: monitor, store: store)
+        defer { monitor.stop() }
+
+        XCTAssertTrue(store.textClips.isEmpty, "起動時に前回の履歴を消す")
+        XCTAssertTrue(ClipboardHistoryStore(directory: directory).textClips.isEmpty, "ディスクからも消える")
+    }
+
+    func testStartingKeepsHistoryWhenClearOnQuitIsOff() {
+        let preferences = AppPreferences(userDefaults: InMemoryPreferences())
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("keep me")
+
+        let monitor = ClipboardMonitor(pasteboard: makePasteboard(), store: store)
+        let controller = ClipboardHistoryController()
+        controller.start(preferences: preferences, monitor: monitor, store: store)
+        defer { monitor.stop() }
+
+        XCTAssertEqual(store.textClips.map(\.text), ["keep me"])
+    }
+
     // MARK: - Helpers
 
     /// 履歴の変更のあとに RunLoop.main で行う処理（選択の選び直し）を済ませる

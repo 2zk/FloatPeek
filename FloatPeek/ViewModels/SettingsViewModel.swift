@@ -458,7 +458,7 @@ final class SettingsViewModel: ObservableObject {
         }
         guard registerChangedShortcuts(toggleChanged: toggleChanged, screenshotChanged: screenshotChanged) else {
             if clipboardChanged {
-                restoreSavedClipboardShortcut()
+                restoreSavedShortcuts(toggle: false, screenshot: false, clipboard: true)
             }
             return false
         }
@@ -469,13 +469,7 @@ final class SettingsViewModel: ObservableObject {
         )
         if clipboardChanged, !didRegisterClipboard {
             // ほかのショートカットも保存済みの値へ戻し、設定を何も変えない
-            if toggleChanged {
-                shortcutRegistrar.registerShortcut(preferences.shortcut, for: .toggleWindow, action: onToggleWindow)
-            }
-            if screenshotChanged {
-                restoreSavedScreenshotShortcut()
-            }
-            restoreSavedClipboardShortcut()
+            restoreSavedShortcuts(toggle: toggleChanged, screenshot: screenshotChanged, clipboard: true)
             clipboardErrorMessage = localization.localized(
                 "Could not register this shortcut. It may already be used by another app."
             )
@@ -528,9 +522,7 @@ final class SettingsViewModel: ObservableObject {
             action: onToggleWindow
         )
         if toggleChanged, !didRegisterToggle {
-            if screenshotChanged {
-                restoreSavedScreenshotShortcut()
-            }
+            restoreSavedShortcuts(toggle: true, screenshot: screenshotChanged, clipboard: false)
             errorMessage = localization.localized(
                 "Could not register this shortcut. It may already be used by another app."
             )
@@ -544,14 +536,7 @@ final class SettingsViewModel: ObservableObject {
         )
         if screenshotChanged, !didRegisterScreenshot {
             // 表示切り替えも保存済みの値へ戻し、設定を何も変えない
-            if toggleChanged {
-                shortcutRegistrar.registerShortcut(
-                    preferences.shortcut,
-                    for: .toggleWindow,
-                    action: onToggleWindow
-                )
-            }
-            restoreSavedScreenshotShortcut()
+            restoreSavedShortcuts(toggle: toggleChanged, screenshot: true, clipboard: false)
             screenshotErrorMessage = localization.localized(
                 "Could not register this shortcut. It may already be used by another app."
             )
@@ -560,19 +545,35 @@ final class SettingsViewModel: ObservableObject {
         return true
     }
 
-    private func restoreSavedClipboardShortcut() {
-        shortcutRegistrar.registerShortcut(
-            preferences.registeredClipboardHistoryShortcut,
-            for: .showClipboardHistory,
-            action: onShowClipboardHistory
-        )
-    }
+    /// 指定したショートカットを保存済みの値へ戻す。
+    /// 入れ替えた値どうしがぶつからないよう、戻す前に対象をまとめて外す
+    private func restoreSavedShortcuts(toggle: Bool, screenshot: Bool, clipboard: Bool) {
+        if toggle {
+            shortcutRegistrar.registerShortcut(nil, for: .toggleWindow, action: onToggleWindow)
+        }
+        if screenshot {
+            shortcutRegistrar.registerShortcut(nil, for: .captureScreenshot, action: onCaptureScreenshot)
+        }
+        if clipboard {
+            shortcutRegistrar.registerShortcut(nil, for: .showClipboardHistory, action: onShowClipboardHistory)
+        }
 
-    private func restoreSavedScreenshotShortcut() {
-        shortcutRegistrar.registerShortcut(
-            preferences.screenshotShortcut,
-            for: .captureScreenshot,
-            action: onCaptureScreenshot
-        )
+        if toggle {
+            shortcutRegistrar.registerShortcut(preferences.shortcut, for: .toggleWindow, action: onToggleWindow)
+        }
+        if screenshot {
+            shortcutRegistrar.registerShortcut(
+                preferences.screenshotShortcut,
+                for: .captureScreenshot,
+                action: onCaptureScreenshot
+            )
+        }
+        if clipboard {
+            shortcutRegistrar.registerShortcut(
+                preferences.registeredClipboardHistoryShortcut,
+                for: .showClipboardHistory,
+                action: onShowClipboardHistory
+            )
+        }
     }
 }
