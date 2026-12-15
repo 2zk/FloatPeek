@@ -196,6 +196,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 showShortcutUnavailableAlert(for: clipboardShortcut)
             }
         }
+        if let snippetShortcut = AppPreferences.shared.registeredSnippetShortcut {
+            let didRegisterSnippet = HotKeyManager.shared.registerShortcut(
+                snippetShortcut,
+                for: .showSnippets
+            ) {
+                ClipboardHistoryPanelController.shared.toggleSnippets()
+            }
+            if !didRegisterSnippet {
+                showShortcutUnavailableAlert(for: snippetShortcut)
+            }
+        }
     }
 
     private func showShortcutUnavailableAlert(for shortcut: KeyboardShortcut) {

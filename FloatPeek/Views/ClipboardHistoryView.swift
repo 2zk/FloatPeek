@@ -1,14 +1,19 @@
+import AppKit
 import SwiftUI
 
-/// キャレット位置に出すクリップボード履歴。テキストと画像をタブで分ける
+/// キャレット位置に出すクリップボード履歴。テキスト・画像・スニペットをタブで分ける。
+/// 行の高さは ClipboardHistoryLayout で決め、パネルの高さは中身に合わせてコントローラが変える
 struct ClipboardHistoryView: View {
-    static let size = CGSize(width: 360, height: 420)
+    /// 選んだ行の位置を測る座標空間。パネルの左上が原点
+    static let coordinateSpaceName = "ClipboardHistoryPanel"
 
     @EnvironmentObject private var localization: LocalizationManager
     @ObservedObject var viewModel: ClipboardHistoryViewModel
     @ObservedObject var store: ClipboardHistoryStore
+    @ObservedObject var snippetStore: SnippetStore
 
     var body: some View {
+        let rows = viewModel.rows
         VStack(spacing: 0) {
             Picker(localization.localized("Clipboard History"), selection: $viewModel.kind) {
                 ForEach(ClipboardHistoryKind.allCases) { kind in
@@ -17,22 +22,27 @@ struct ClipboardHistoryView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .padding(10)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity)
+            .frame(height: ClipboardHistoryLayout.tabBarHeight)
+            // タブの周りの余白をつかんでパネルを動かせる。タブのボタンは今までどおりクリックで切り替わる
+            .background(WindowDragArea())
 
-            Divider()
+            separator
 
-            if viewModel.items.isEmpty {
+            if rows.isEmpty {
                 StateMessageView(
                     title: localization.localized(
                         viewModel.kind == .text ? "No copied text yet" : "No copied images yet"
                     ),
                     message: localization.localized("Items you copy will appear here.")
                 )
+                .frame(maxHeight: .infinity)
             } else {
-                list
+                list(rows)
             }
 
-            Divider()
+            separator
 
             Text(footerText)
                 .font(.caption2)
@@ -40,27 +50,42 @@ struct ClipboardHistoryView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: ClipboardHistoryLayout.footerHeight)
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: ClipboardHistoryLayout.width)
+        .frame(maxHeight: .infinity)
         .background(.regularMaterial)
         .overlay {
             if viewModel.isConfirmingClear {
                 ClearHistoryConfirmation(viewModel: viewModel)
             }
         }
+        .coordinateSpace(name: Self.coordinateSpaceName)
+        .onPreferenceChange(SelectedRowFrameKey.self) { frame in
+            MainActor.assumeIsolated {
+                viewModel.selectedRowFrame = frame
+            }
+        }
     }
 
-    private var list: some View {
+    private var separator: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(height: ClipboardHistoryLayout.separatorHeight)
+    }
+
+    private func list(_ rows: [ClipboardHistoryRow]) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                LazyVStack(spacing: 2) {
-                    ForEach(Array(viewModel.rows.enumerated()), id: \.element.id) { index, row in
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         rowView(for: row, isSelected: index == viewModel.selectedIndex)
                             .id(row.id)
                     }
                 }
-                .padding(6)
+                .padding(.horizontal, 4)
+                .padding(.vertical, ClipboardHistoryLayout.listVerticalPadding)
             }
             .onChange(of: viewModel.selectedIndex) { _, _ in
                 if let selectedRow = viewModel.selectedRow {
@@ -77,7 +102,7 @@ struct ClipboardHistoryView: View {
 
     private func rowView(for row: ClipboardHistoryRow, isSelected: Bool) -> some View {
         let options = viewModel.options
-        return HStack(spacing: 8) {
+        return HStack(spacing: 6) {
             switch row {
             case .item(let item, let index, let isInFolder):
                 if isInFolder {
@@ -96,36 +121,48 @@ struct ClipboardHistoryView: View {
                     ImageClipRow(clip: clip, url: store.imageURL(for: clip), options: options)
                 }
             case .folder(let range, let isExpanded):
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 14)
-                if options.showsIcons {
-                    Image(systemName: "folder")
-                        .foregroundStyle(.secondary)
-                }
-                Text(options.folderTitle(for: range))
+                folderLabel(options.folderTitle(for: range), isExpanded: isExpanded, options: options)
                     .monospacedDigit()
             case .clearHistory:
+                actionLabel(localization.localized("Clear History…"), systemImage: "trash", options: options)
+            case .snippetFolder(_, let title, let isExpanded):
+                folderLabel(title, isExpanded: isExpanded, options: options)
+            case .snippet(let snippet, _):
+                Spacer().frame(width: 12)
                 if options.showsIcons {
-                    Image(systemName: "trash")
+                    Image(systemName: "text.quote")
                         .foregroundStyle(.secondary)
                         .frame(width: 14)
                 }
-                Text(localization.localized("Clear History…"))
+                Text(snippet.displayTitle)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            case .editSnippets:
+                actionLabel(localization.localized("Edit Snippets…"), systemImage: "square.and.pencil", options: options)
             }
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .font(.system(size: 13))
+        .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: ClipboardHistoryLayout.rowHeight(of: row, options: options))
         .background {
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: 4)
                 .fill(isSelected ? Color.accentColor.opacity(0.25) : Color.clear)
         }
+        .background {
+            // 選んだ行の位置を知らせ、全文をその横に出せるようにする
+            if isSelected {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: SelectedRowFrameKey.self,
+                        value: proxy.frame(in: .named(Self.coordinateSpaceName))
+                    )
+                }
+            }
+        }
         .contentShape(Rectangle())
-        .help(toolTip(for: row) ?? "")
         .onHover { isHovering in
             if isHovering {
                 viewModel.hover(row, mouseLocation: NSEvent.mouseLocation)
@@ -136,11 +173,30 @@ struct ClipboardHistoryView: View {
         }
     }
 
-    private func toolTip(for row: ClipboardHistoryRow) -> String? {
-        guard case .item(.text(let clip), _, _) = row else {
-            return nil
+    private func folderLabel(_ title: String, isExpanded: Bool, options: ClipboardHistoryOptions) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 14)
+            if options.showsIcons {
+                Image(systemName: "folder")
+                    .foregroundStyle(.secondary)
+            }
+            Text(title)
+                .lineLimit(1)
         }
-        return viewModel.options.toolTip(for: clip)
+    }
+
+    private func actionLabel(_ title: String, systemImage: String, options: ClipboardHistoryOptions) -> some View {
+        HStack(spacing: 6) {
+            if options.showsIcons {
+                Image(systemName: systemImage)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 14)
+            }
+            Text(title)
+        }
     }
 
     /// 操作の案内。設定に合わせて「貼り付け / コピー」と数字キーの範囲を変える
@@ -148,6 +204,14 @@ struct ClipboardHistoryView: View {
         let options = viewModel.options
         let chooseAction = localization.localized(options.pastesAfterChoosing ? "Paste" : "Copy")
         var parts = ["↩ \(chooseAction)"]
+        if viewModel.kind == .snippet {
+            parts += [
+                "→ \(localization.localized("Open folder"))",
+                "⇥ \(localization.localized("Switch tab"))",
+                "esc \(localization.localized("Close"))"
+            ]
+            return parts.joined(separator: "   ")
+        }
         if let numberRange = options.numberKeyRangeLabel {
             parts.append("\(numberRange) \(chooseAction)")
         }
@@ -160,8 +224,25 @@ struct ClipboardHistoryView: View {
     }
 
     private func title(for kind: ClipboardHistoryKind) -> String {
-        let count = kind == .text ? store.textClips.count : store.imageClips.count
+        let count: Int
+        switch kind {
+        case .text:
+            count = store.textClips.count
+        case .image:
+            count = store.imageClips.count
+        case .snippet:
+            count = snippetStore.enabledSnippetCount
+        }
         return "\(localization.localized(kind.titleKey)) (\(count))"
+    }
+}
+
+/// 選んでいる行の位置。選んでいる行がなければ nil
+private struct SelectedRowFrameKey: PreferenceKey {
+    static let defaultValue: CGRect? = nil
+
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        value = nextValue() ?? value
     }
 }
 
@@ -206,34 +287,28 @@ private struct ClearHistoryConfirmation: View {
     }
 }
 
+/// テキストの1行。経過時間は出さず、全文表示（ClipboardHistoryDetailView）にだけ出す
 private struct TextClipRow: View {
-    @EnvironmentObject private var localization: LocalizationManager
     let clip: TextClip
     let options: ClipboardHistoryOptions
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             if options.showsColorCodePreviews, let color = ClipboardColorCode(text: clip.text) {
                 RoundedRectangle(cornerRadius: 3)
                     .fill(Color(.sRGB, red: color.red, green: color.green, blue: color.blue, opacity: color.alpha))
                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.primary.opacity(0.2)))
-                    .frame(width: 16, height: 16)
+                    .frame(width: 14, height: 14)
             } else if options.showsIcons {
                 Image(systemName: "doc.plaintext")
                     .foregroundStyle(.secondary)
-                    .frame(width: 16)
+                    .frame(width: 14)
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(options.title(for: clip))
-                    .lineLimit(2)
-                    .truncationMode(.tail)
-                Text(clip.copiedAt, format: .relative(presentation: .named))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
+            Text(options.title(for: clip))
+                .lineLimit(1)
+                .truncationMode(.tail)
         }
-        .environment(\.locale, localization.locale)
     }
 }
 
@@ -287,5 +362,29 @@ private struct ImageClipRow: View {
                 size: thumbnailSize
             )
         }
+    }
+}
+
+/// つかんでウィンドウを動かせる場所。手前に重なるボタンなどは、そのままクリックできる
+struct WindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> WindowDragAreaView {
+        WindowDragAreaView()
+    }
+
+    func updateNSView(_ nsView: WindowDragAreaView, context: Context) {}
+}
+
+final class WindowDragAreaView: NSView {
+    override var mouseDownCanMoveWindow: Bool {
+        true
+    }
+
+    /// FloatPeek はアクティブにならないので、最初のクリックからつかめるようにする
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
     }
 }

@@ -122,6 +122,10 @@ final class SettingsViewModel: ObservableObject {
     @Published var clipboardTextHistoryLimit: Int
     @Published var clipboardImageHistoryLimit: Int
     @Published var clipboardHistoryOptions: ClipboardHistoryOptions
+    /// スニペットのタブで開くショートカット。未設定なら nil
+    @Published var snippetShortcut: KeyboardShortcut? {
+        didSet { clipboardErrorMessage = nil }
+    }
     @Published private(set) var hasAccessibilityPermission: Bool
     @Published private(set) var clipboardErrorMessage: String?
     /// ショートカットの記録欄が記録中か。記録中は Ctrl+Tab などのキーを記録欄へ渡す
@@ -159,6 +163,8 @@ final class SettingsViewModel: ObservableObject {
     private let accessibilityPermission: AccessibilityPermissionProviding
     private let onShowClipboardHistory: @MainActor () -> Void
     private let onClearClipboardHistory: @MainActor () -> Void
+    private let onShowSnippets: @MainActor () -> Void
+    private let onEditSnippets: @MainActor () -> Void
     private var cancellables: Set<AnyCancellable> = []
 
     /// 保存済みの設定値から下書きを作る。保存するまで各設定には反映しない
@@ -177,7 +183,9 @@ final class SettingsViewModel: ObservableObject {
         onCaptureScreenshot: @escaping @MainActor () -> Void = {},
         accessibilityPermission: AccessibilityPermissionProviding = SystemAccessibilityPermission(),
         onShowClipboardHistory: @escaping @MainActor () -> Void = {},
-        onClearClipboardHistory: @escaping @MainActor () -> Void = {}
+        onClearClipboardHistory: @escaping @MainActor () -> Void = {},
+        onShowSnippets: @escaping @MainActor () -> Void = {},
+        onEditSnippets: @escaping @MainActor () -> Void = {}
     ) {
         shortcut = preferences.shortcut
         language = localization.language
@@ -198,6 +206,7 @@ final class SettingsViewModel: ObservableObject {
         clipboardTextHistoryLimit = preferences.clipboardTextHistoryLimit
         clipboardImageHistoryLimit = preferences.clipboardImageHistoryLimit
         clipboardHistoryOptions = preferences.clipboardHistoryOptions
+        snippetShortcut = preferences.snippetShortcut
         hasAccessibilityPermission = accessibilityPermission.isTrusted()
         hasScreenCapturePermission = screenCapturePermission.hasPermission()
         automaticallyChecksForUpdates = updateSettings.automaticallyChecksForUpdates
@@ -219,6 +228,8 @@ final class SettingsViewModel: ObservableObject {
         self.accessibilityPermission = accessibilityPermission
         self.onShowClipboardHistory = onShowClipboardHistory
         self.onClearClipboardHistory = onClearClipboardHistory
+        self.onShowSnippets = onShowSnippets
+        self.onEditSnippets = onEditSnippets
 
         // 設定を開いたまま一覧でタブを切り替えても、保存で元のタブへ戻さないよう下書きの選択を合わせる
         tabManager.$selectedTabID
@@ -360,6 +371,15 @@ final class SettingsViewModel: ObservableObject {
         clipboardHistoryShortcut = AppSettings.defaultClipboardHistoryShortcut
     }
 
+    func clearSnippetShortcut() {
+        snippetShortcut = nil
+    }
+
+    /// スニペットの編集ウィンドウを開く。スニペットは設定の下書きにせず、編集ウィンドウですぐ保存する
+    func editSnippets() {
+        onEditSnippets()
+    }
+
     /// 履歴の消去は下書きにせず、確認のうえすぐ行う
     func clearClipboardHistory() {
         onClearClipboardHistory()
@@ -383,7 +403,7 @@ final class SettingsViewModel: ObservableObject {
                 errorMessage = message
             case .captureScreenshot:
                 screenshotErrorMessage = message
-            case .showClipboardHistory:
+            case .showClipboardHistory, .showSnippets:
                 clipboardErrorMessage = message
             case .cancelScreenshot:
                 break
@@ -475,13 +495,34 @@ final class SettingsViewModel: ObservableObject {
             }
         }
 
+        // スニペットも履歴と同じポップアップを使うので、記録をオフにしている間は登録しない
+        let snippetShortcutToRegister = clipboardHistoryEnabled ? snippetShortcut : nil
+        let snippetChanged = snippetShortcutToRegister != preferences.registeredSnippetShortcut
+        if let snippetShortcutToRegister {
+            if snippetChanged, !snippetShortcutToRegister.isValid {
+                clipboardErrorMessage = localization.localized("Unsupported shortcut.")
+                return false
+            }
+            guard snippetShortcutToRegister != shortcut,
+                  snippetShortcutToRegister != screenshotShortcut,
+                  snippetShortcutToRegister != clipboardShortcut else {
+                clipboardErrorMessage = localization.localized(
+                    "This shortcut is already used by another FloatPeek shortcut."
+                )
+                return false
+            }
+        }
+
         // ほかのショートカットと入れ替えたときにぶつからないよう、先に外しておく
         if clipboardChanged {
             shortcutRegistrar.registerShortcut(nil, for: .showClipboardHistory, action: onShowClipboardHistory)
         }
+        if snippetChanged {
+            shortcutRegistrar.registerShortcut(nil, for: .showSnippets, action: onShowSnippets)
+        }
         guard registerChangedShortcuts(toggleChanged: toggleChanged, screenshotChanged: screenshotChanged) else {
-            if clipboardChanged {
-                restoreSavedShortcuts(toggle: false, screenshot: false, clipboard: true)
+            if clipboardChanged || snippetChanged {
+                restoreSavedShortcuts(toggle: false, screenshot: false, clipboard: clipboardChanged, snippet: snippetChanged)
             }
             return false
         }
@@ -492,7 +533,29 @@ final class SettingsViewModel: ObservableObject {
         )
         if clipboardChanged, !didRegisterClipboard {
             // ほかのショートカットも保存済みの値へ戻し、設定を何も変えない
-            restoreSavedShortcuts(toggle: toggleChanged, screenshot: screenshotChanged, clipboard: true)
+            restoreSavedShortcuts(
+                toggle: toggleChanged,
+                screenshot: screenshotChanged,
+                clipboard: true,
+                snippet: snippetChanged
+            )
+            clipboardErrorMessage = localization.localized(
+                "Could not register this shortcut. It may already be used by another app."
+            )
+            return false
+        }
+        let didRegisterSnippet = shortcutRegistrar.registerShortcut(
+            snippetShortcutToRegister,
+            for: .showSnippets,
+            action: onShowSnippets
+        )
+        if snippetChanged, !didRegisterSnippet {
+            restoreSavedShortcuts(
+                toggle: toggleChanged,
+                screenshot: screenshotChanged,
+                clipboard: clipboardChanged,
+                snippet: true
+            )
             clipboardErrorMessage = localization.localized(
                 "Could not register this shortcut. It may already be used by another app."
             )
@@ -508,6 +571,7 @@ final class SettingsViewModel: ObservableObject {
         preferences.setOpenEditorAfterScreenshot(openEditorAfterScreenshot)
         preferences.setImageDoubleClickAction(imageDoubleClickAction)
         preferences.setClipboardHistoryShortcut(clipboardHistoryShortcut)
+        preferences.setSnippetShortcut(snippetShortcut)
         preferences.setClipboardHistoryEnabled(clipboardHistoryEnabled)
         preferences.setClipboardHistoryLimits(text: clipboardTextHistoryLimit, image: clipboardImageHistoryLimit)
         clipboardTextHistoryLimit = preferences.clipboardTextHistoryLimit
@@ -570,7 +634,7 @@ final class SettingsViewModel: ObservableObject {
 
     /// 指定したショートカットを保存済みの値へ戻す。
     /// 入れ替えた値どうしがぶつからないよう、戻す前に対象をまとめて外す
-    private func restoreSavedShortcuts(toggle: Bool, screenshot: Bool, clipboard: Bool) {
+    private func restoreSavedShortcuts(toggle: Bool, screenshot: Bool, clipboard: Bool, snippet: Bool = false) {
         if toggle {
             shortcutRegistrar.registerShortcut(nil, for: .toggleWindow, action: onToggleWindow)
         }
@@ -579,6 +643,9 @@ final class SettingsViewModel: ObservableObject {
         }
         if clipboard {
             shortcutRegistrar.registerShortcut(nil, for: .showClipboardHistory, action: onShowClipboardHistory)
+        }
+        if snippet {
+            shortcutRegistrar.registerShortcut(nil, for: .showSnippets, action: onShowSnippets)
         }
 
         if toggle {
@@ -596,6 +663,13 @@ final class SettingsViewModel: ObservableObject {
                 preferences.registeredClipboardHistoryShortcut,
                 for: .showClipboardHistory,
                 action: onShowClipboardHistory
+            )
+        }
+        if snippet {
+            shortcutRegistrar.registerShortcut(
+                preferences.registeredSnippetShortcut,
+                for: .showSnippets,
+                action: onShowSnippets
             )
         }
     }

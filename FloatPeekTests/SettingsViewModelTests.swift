@@ -958,6 +958,83 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertNotNil(failingContext.viewModel.clipboardErrorMessage)
     }
 
+    func testSnippetShortcutIsUnsetByDefaultAndRegisteredOnlyWhileHistoryIsOn() {
+        let context = makeContext()
+        XCTAssertNil(context.viewModel.snippetShortcut)
+        let snippetShortcut = KeyboardShortcut(keyCode: UInt32(kVK_ANSI_B), carbonModifiers: UInt32(cmdKey | shiftKey))
+        context.viewModel.snippetShortcut = snippetShortcut
+
+        XCTAssertTrue(context.viewModel.save())
+        XCTAssertEqual(context.shortcutRegistrar.registrations[.showSnippets], snippetShortcut)
+        XCTAssertEqual(AppPreferences(userDefaults: context.preferences).snippetShortcut, snippetShortcut)
+
+        context.viewModel.clipboardHistoryEnabled = false
+        XCTAssertTrue(context.viewModel.save())
+        XCTAssertNil(context.shortcutRegistrar.registrations[.showSnippets], "同じポップアップを使うので、記録をオフにしたら外す")
+        XCTAssertEqual(context.appPreferences.snippetShortcut, snippetShortcut, "設定した値は残す")
+
+        context.viewModel.clipboardHistoryEnabled = true
+        context.viewModel.clearSnippetShortcut()
+        XCTAssertTrue(context.viewModel.save())
+        XCTAssertNil(context.shortcutRegistrar.registrations[.showSnippets])
+        XCTAssertNil(context.appPreferences.snippetShortcut)
+    }
+
+    func testSnippetShortcutUsedByClipboardHistoryIsRejected() {
+        let context = makeContext()
+        context.viewModel.snippetShortcut = context.viewModel.clipboardHistoryShortcut
+
+        XCTAssertFalse(context.viewModel.save())
+
+        XCTAssertNotNil(context.viewModel.clipboardErrorMessage)
+        XCTAssertEqual(context.viewModel.errorPane, .clipboard)
+        XCTAssertNil(context.appPreferences.snippetShortcut)
+    }
+
+    func testSnippetRegistrationFailureRestoresChangedClipboardShortcutAndSavesNothing() {
+        let shortcutRegistrar = TestShortcutRegistrar(failingIDs: [.showSnippets])
+        let context = makeContext(shortcutRegistrar: shortcutRegistrar)
+        _ = shortcutRegistrar.registerShortcut(AppSettings.defaultClipboardHistoryShortcut, for: .showClipboardHistory) {}
+        context.viewModel.clipboardHistoryShortcut = KeyboardShortcut(
+            keyCode: UInt32(kVK_ANSI_V),
+            carbonModifiers: UInt32(cmdKey | optionKey)
+        )
+        context.viewModel.snippetShortcut = KeyboardShortcut(
+            keyCode: UInt32(kVK_ANSI_B),
+            carbonModifiers: UInt32(cmdKey | shiftKey)
+        )
+
+        XCTAssertFalse(context.viewModel.save())
+
+        XCTAssertEqual(
+            shortcutRegistrar.registrations[.showClipboardHistory],
+            AppSettings.defaultClipboardHistoryShortcut,
+            "同時に変えた履歴のショートカットも保存済みの値へ戻す"
+        )
+        XCTAssertNil(shortcutRegistrar.registrations[.showSnippets])
+        XCTAssertEqual(context.appPreferences.clipboardHistoryShortcut, AppSettings.defaultClipboardHistoryShortcut)
+        XCTAssertNil(context.appPreferences.snippetShortcut)
+        XCTAssertNotNil(context.viewModel.clipboardErrorMessage)
+    }
+
+    func testEditSnippetsOpensEditorWithoutSaving() {
+        var openCount = 0
+        let preferences = InMemoryPreferences()
+        let viewModel = SettingsViewModel(
+            preferences: AppPreferences(userDefaults: preferences),
+            localization: LocalizationManager(userDefaults: preferences),
+            tabManager: FolderTabManager(userDefaults: preferences),
+            updateSettings: TestUpdateSettings(),
+            shortcutRegistrar: TestShortcutRegistrar(),
+            onToggleWindow: {},
+            onEditSnippets: { openCount += 1 }
+        )
+
+        viewModel.editSnippets()
+
+        XCTAssertEqual(openCount, 1)
+    }
+
     func testShortcutThatCouldNotBeRestoredAfterRecordingIsReported() {
         let shortcutRegistrar = TestShortcutRegistrar()
         let context = makeContext(shortcutRegistrar: shortcutRegistrar)

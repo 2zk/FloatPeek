@@ -83,7 +83,25 @@ final class ClipboardPaster {
         }
         monitor.ignoreCurrentChange()
         store.recordUse(of: item)
+        return pasteIntoFrontApp()
+    }
 
+    /// スニペットの本文をクリップボードへ載せて貼り付ける。スニペットはコピーの履歴には残さない
+    @discardableResult
+    func paste(_ snippet: Snippet) -> Result {
+        if monitor.isRunning {
+            monitor.checkForChanges()
+        }
+        pasteboard.clearContents()
+        guard pasteboard.setString(snippet.content, forType: .string) else {
+            return .failed
+        }
+        monitor.ignoreCurrentChange()
+        return pasteIntoFrontApp()
+    }
+
+    /// クリップボードへ載せたあと、設定と許可に応じて ⌘V を送る
+    private func pasteIntoFrontApp() -> Result {
         // 自動で貼り付けない設定なら、アクセシビリティの許可も求めない
         guard pastesAfterChoosing() else {
             return .copiedOnly

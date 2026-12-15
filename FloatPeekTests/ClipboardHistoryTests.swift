@@ -193,7 +193,7 @@ final class ClipboardHistoryTests: XCTestCase {
         pasteboard.setString("cell", forType: .string)
         pasteboard.setData(try preparedImage(color: .red).pngData, forType: .png)
 
-        XCTAssertEqual(ClipboardMonitor.content(of: pasteboard), .text("cell"))
+        XCTAssertEqual(ClipboardMonitor.content(of: pasteboard, includesImageFiles: true), .text("cell"))
     }
 
     func testImageIsRecordedWhenThereIsNoText() throws {
@@ -202,7 +202,7 @@ final class ClipboardHistoryTests: XCTestCase {
         pasteboard.declareTypes([.png], owner: nil)
         pasteboard.setData(pngData, forType: .png)
 
-        XCTAssertEqual(ClipboardMonitor.content(of: pasteboard), .image(pngData))
+        XCTAssertEqual(ClipboardMonitor.content(of: pasteboard, includesImageFiles: true), .image(pngData))
     }
 
     func testConcealedItemsAndFilesAreNotRecorded() {
@@ -211,13 +211,78 @@ final class ClipboardHistoryTests: XCTestCase {
         concealed.declareTypes([.string, concealedType], owner: nil)
         concealed.setString("password", forType: .string)
         concealed.setString("", forType: concealedType)
-        XCTAssertNil(ClipboardMonitor.content(of: concealed))
+        XCTAssertNil(ClipboardMonitor.content(of: concealed, includesImageFiles: true))
 
         let file = makePasteboard()
         file.declareTypes([.fileURL, .string], owner: nil)
         file.setString(URL(fileURLWithPath: "/tmp/a.png").absoluteString, forType: .fileURL)
         file.setString("a.png", forType: .string)
-        XCTAssertNil(ClipboardMonitor.content(of: file))
+        XCTAssertNil(ClipboardMonitor.content(of: file, includesImageFiles: false))
+    }
+
+    func testFinderCopyOfImageFilesIsRecordedOnlyWhenTheOptionIsOn() throws {
+        let png = try writeFile("photo.png", data: try preparedImage(color: .red).pngData)
+        let text = try writeFile("notes.txt", data: Data("notes".utf8))
+        let pasteboard = makePasteboard()
+        copyFilesLikeFinder([text, png], to: pasteboard)
+
+        XCTAssertEqual(
+            ClipboardMonitor.content(of: pasteboard, includesImageFiles: true),
+            .imageFiles([png]),
+            "画像以外のファイルとファイル名の文字列は記録しない"
+        )
+        XCTAssertNil(ClipboardMonitor.content(of: pasteboard, includesImageFiles: false))
+
+        let onlyText = makePasteboard()
+        copyFilesLikeFinder([text], to: onlyText)
+        XCTAssertNil(ClipboardMonitor.content(of: onlyText, includesImageFiles: true))
+    }
+
+    func testImageFilesAreRecordedWithFirstFileOnTop() async throws {
+        let red = try writeFile("red.png", data: try preparedImage(color: .red).pngData)
+        let blue = try writeFile("blue.tiff", data: try imageData(color: .blue))
+        let broken = try writeFile("broken.jpg", data: Data("not an image".utf8))
+        let pasteboard = makePasteboard()
+        let store = ClipboardHistoryStore(directory: directory)
+        let monitor = ClipboardMonitor(pasteboard: pasteboard, store: store)
+
+        copyFilesLikeFinder([red, broken, blue], to: pasteboard)
+        monitor.checkForChanges()
+        await monitor.waitForPendingImages()
+
+        XCTAssertEqual(
+            store.imageClips.map(\.sha256),
+            [red, blue].map { PreparedClipboardImage.prepare(contentsOf: $0)?.sha256 },
+            "読めないファイルは飛ばし、最初のファイルを一番上にする"
+        )
+
+        monitor.recordsImageFiles = false
+        let green = try writeFile("green.png", data: try preparedImage(color: .green).pngData)
+        copyFilesLikeFinder([green], to: pasteboard)
+        monitor.checkForChanges()
+        await monitor.waitForPendingImages()
+        XCTAssertEqual(store.imageClips.count, 2, "オフならファイルのコピーは記録しない")
+    }
+
+    func testImageFileCountPerCopyIsLimited() throws {
+        let data = try preparedImage(color: .red).pngData
+        let urls = try (0..<(ClipboardMonitor.maximumImageFileCount + 5)).map {
+            try writeFile("image-\($0).png", data: data)
+        }
+        let pasteboard = makePasteboard()
+        copyFilesLikeFinder(urls, to: pasteboard)
+
+        XCTAssertEqual(
+            ClipboardMonitor.imageFileURLs(on: pasteboard),
+            Array(urls.prefix(ClipboardMonitor.maximumImageFileCount))
+        )
+    }
+
+    func testPreparingImageFileSkipsFoldersAndMissingFiles() throws {
+        let folder = directory.appendingPathComponent("folder.png", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTAssertNil(PreparedClipboardImage.prepare(contentsOf: folder))
+        XCTAssertNil(PreparedClipboardImage.prepare(contentsOf: directory.appendingPathComponent("missing.png")))
     }
 
     func testMonitorRecordsChangesButNotOwnWrites() {
@@ -632,6 +697,7 @@ final class ClipboardHistoryTests: XCTestCase {
         options.folderItemCount = 0
         options.imagePreviewWidth = 1_000
         options.numbersStartAtZero = true
+        options.recordsFinderImageFiles = false
         options.save(to: preferences)
 
         let loaded = ClipboardHistoryOptions.load(from: preferences)
@@ -639,6 +705,8 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(loaded.folderItemCount, 1)
         XCTAssertEqual(loaded.imagePreviewWidth, 280)
         XCTAssertTrue(loaded.numbersStartAtZero)
+        XCTAssertFalse(loaded.recordsFinderImageFiles)
+        XCTAssertTrue(ClipboardHistoryOptions().recordsFinderImageFiles, "既定ではオン")
 
         preferences.set("unknown", forKey: "clipboardHistorySortOrder")
         preferences.set(7, forKey: "clipboardHistoryClearIntervalMinutes")
@@ -723,9 +791,11 @@ final class ClipboardHistoryTests: XCTestCase {
         options.sortOrder = .copied
         options.clearsPeriodically = true
         options.clearsOnQuit = true
+        options.recordsFinderImageFiles = false
         preferences.setClipboardHistoryOptions(options)
 
         XCTAssertEqual(store.duplicateHandling, .ignore)
+        XCTAssertFalse(monitor.recordsImageFiles)
         XCTAssertEqual(store.sortOrder, .copied)
         XCTAssertTrue(controller.isClearingPeriodically)
 
@@ -918,6 +988,12 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertTrue(store.imageClips.isEmpty, "ファイルが消えた項目は履歴から外す")
     }
 
+    func testTabStripBackgroundMovesThePanelFromTheFirstClick() {
+        let dragArea = WindowDragAreaView()
+        XCTAssertTrue(dragArea.mouseDownCanMoveWindow)
+        XCTAssertTrue(dragArea.acceptsFirstMouse(for: nil), "FloatPeek はアクティブにならないので、最初のクリックからつかめる")
+    }
+
     func testPanelSwallowsCommandKeysInsteadOfPassingThemToTheMenu() throws {
         let panel = ClipboardHistoryPanel(
             contentRect: CGRect(x: 0, y: 0, width: 100, height: 100),
@@ -991,6 +1067,27 @@ final class ClipboardHistoryTests: XCTestCase {
             pixels[index * 4 + 3] = 255
         }
         return try XCTUnwrap(bitmap.tiffRepresentation)
+    }
+
+    /// テスト用の一時フォルダ（tearDown で消す）にファイルを作る
+    private func writeFile(_ name: String, data: Data) throws -> URL {
+        let folder = directory.appendingPathComponent("files", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        try data.write(to: url)
+        return url
+    }
+
+    /// Finder の ⌘C と同じく、ファイル URL とファイル名の文字列を載せる
+    private func copyFilesLikeFinder(_ urls: [URL], to pasteboard: NSPasteboard) {
+        let items = urls.map { url in
+            let item = NSPasteboardItem()
+            item.setString(url.absoluteString, forType: .fileURL)
+            item.setString(url.lastPathComponent, forType: .string)
+            return item
+        }
+        pasteboard.clearContents()
+        pasteboard.writeObjects(items)
     }
 
     /// images フォルダがなければ 0

@@ -145,6 +145,7 @@ struct SettingsView: View {
             scrollablePane {
                 clipboardHistorySection
                 clipboardShortcutSection
+                snippetSection
                 accessibilitySection
                 clipboardBehaviorSection
                 clipboardLimitSection
@@ -621,6 +622,36 @@ struct SettingsView: View {
         }
     }
 
+    /// スニペットのショートカットと編集ウィンドウ。スニペットの中身は設定の下書きにせず、編集ウィンドウですぐ保存する
+    private var snippetSection: some View {
+        settingsGroup("Snippets") {
+            caption(localization.localized(
+                "Snippets appear in the Snippets tab of the popup. Set a shortcut to open the popup on that tab."
+            ))
+
+            HStack(spacing: 8) {
+                ShortcutRecorderView(
+                    optionalShortcut: $viewModel.snippetShortcut,
+                    label: localization.localized("Snippets Shortcut"),
+                    onRecordingChange: viewModel.setRecordingShortcut
+                )
+                .frame(width: 200, height: 36)
+                .disabled(!viewModel.clipboardHistoryEnabled)
+
+                Button(localization.localized("Clear")) {
+                    viewModel.clearSnippetShortcut()
+                }
+                .disabled(viewModel.snippetShortcut == nil || !viewModel.clipboardHistoryEnabled)
+
+                Spacer(minLength: 0)
+
+                Button(localization.localized("Edit Snippets…")) {
+                    viewModel.editSnippets()
+                }
+            }
+        }
+    }
+
     private var accessibilitySection: some View {
         settingsGroup("Accessibility") {
             if viewModel.hasAccessibilityPermission {
@@ -691,6 +722,15 @@ struct SettingsView: View {
             )
             .toggleStyle(.checkbox)
             caption(localization.localized("When off, the chosen item is only copied to the clipboard."))
+
+            Toggle(
+                localization.localized("Also record image files copied in Finder"),
+                isOn: $viewModel.clipboardHistoryOptions.recordsFinderImageFiles
+            )
+            .toggleStyle(.checkbox)
+            caption(localization.localized(
+                "The image inside the file is saved to the image history. Other files are not recorded."
+            ))
 
             Picker(
                 localization.localized("History order"),

@@ -21,13 +21,18 @@
 		9A0000142C39000100A00001 /* SettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000142C39000100A00001 /* SettingsWindowController.swift */; };
 		9A0000202C39000100A00001 /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000202C39000100A00001 /* ClipboardHistory.swift */; };
 		9A0000302C39000100A00001 /* ClipboardHistoryOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000302C39000100A00001 /* ClipboardHistoryOptions.swift */; };
+		9A0000312C39000100A00001 /* Snippets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000312C39000100A00001 /* Snippets.swift */; };
 		9A0000212C39000100A00001 /* ClipboardMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000212C39000100A00001 /* ClipboardMonitor.swift */; };
+		9A0000342C39000100A00001 /* SnippetEditorWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000342C39000100A00001 /* SnippetEditorWindowController.swift */; };
 		9A0000222C39000100A00001 /* ClipboardPaster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000222C39000100A00001 /* ClipboardPaster.swift */; };
 		9A0000232C39000100A00001 /* CaretLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000232C39000100A00001 /* CaretLocator.swift */; };
 		9A0000242C39000100A00001 /* ClipboardHistoryPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000242C39000100A00001 /* ClipboardHistoryPanelController.swift */; };
 		9A0000252C39000100A00001 /* ClipboardHistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000252C39000100A00001 /* ClipboardHistoryViewModel.swift */; };
+		9A0000322C39000100A00001 /* SnippetEditorViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000322C39000100A00001 /* SnippetEditorViewModel.swift */; };
 		9A0000262C39000100A00001 /* ClipboardHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000262C39000100A00001 /* ClipboardHistoryView.swift */; };
+		9A0000332C39000100A00001 /* SnippetEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000332C39000100A00001 /* SnippetEditorView.swift */; };
 		9A0000272C39000100A00001 /* ClipboardHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000272C39000100A00001 /* ClipboardHistoryTests.swift */; };
+		9A0000352C39000100A00001 /* SnippetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000352C39000100A00001 /* SnippetTests.swift */; };
 		9A0000112C39000100A00001 /* QRCodeReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000112C39000100A00001 /* QRCodeReader.swift */; };
 		9A0000052C39000100A00001 /* AnnotatedImageExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0000052C39000100A00001 /* AnnotatedImageExporter.swift */; };
 		9A00000D2C39000100A00001 /* ScreenshotCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B00000D2C39000100A00001 /* ScreenshotCoordinator.swift */; };
@@ -111,13 +116,18 @@
 		9B0000142C39000100A00001 /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowController.swift; sourceTree = "<group>"; };
 		9B0000202C39000100A00001 /* ClipboardHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistory.swift; sourceTree = "<group>"; };
 		9B0000302C39000100A00001 /* ClipboardHistoryOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryOptions.swift; sourceTree = "<group>"; };
+		9B0000312C39000100A00001 /* Snippets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Snippets.swift; sourceTree = "<group>"; };
 		9B0000212C39000100A00001 /* ClipboardMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardMonitor.swift; sourceTree = "<group>"; };
+		9B0000342C39000100A00001 /* SnippetEditorWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetEditorWindowController.swift; sourceTree = "<group>"; };
 		9B0000222C39000100A00001 /* ClipboardPaster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardPaster.swift; sourceTree = "<group>"; };
 		9B0000232C39000100A00001 /* CaretLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaretLocator.swift; sourceTree = "<group>"; };
 		9B0000242C39000100A00001 /* ClipboardHistoryPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryPanelController.swift; sourceTree = "<group>"; };
 		9B0000252C39000100A00001 /* ClipboardHistoryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryViewModel.swift; sourceTree = "<group>"; };
+		9B0000322C39000100A00001 /* SnippetEditorViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetEditorViewModel.swift; sourceTree = "<group>"; };
 		9B0000262C39000100A00001 /* ClipboardHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryView.swift; sourceTree = "<group>"; };
+		9B0000332C39000100A00001 /* SnippetEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetEditorView.swift; sourceTree = "<group>"; };
 		9B0000272C39000100A00001 /* ClipboardHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryTests.swift; sourceTree = "<group>"; };
+		9B0000352C39000100A00001 /* SnippetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetTests.swift; sourceTree = "<group>"; };
 		9B0000112C39000100A00001 /* QRCodeReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeReader.swift; sourceTree = "<group>"; };
 		9B0000052C39000100A00001 /* AnnotatedImageExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotatedImageExporter.swift; sourceTree = "<group>"; };
 		9B00000D2C39000100A00001 /* ScreenshotCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCoordinator.swift; sourceTree = "<group>"; };
@@ -243,6 +253,7 @@
 				A10000022C39000100A00001 /* AppPreferences.swift */,
 				9B0000202C39000100A00001 /* ClipboardHistory.swift */,
 				9B0000302C39000100A00001 /* ClipboardHistoryOptions.swift */,
+				9B0000312C39000100A00001 /* Snippets.swift */,
 				A10000042C39000100A00001 /* KeyboardShortcut.swift */,
 				C10000022C39000100A00001 /* AppEnvironment.swift */,
 				B10000022C39000100A00001 /* Localization.swift */,
@@ -280,6 +291,7 @@
 				9B0000232C39000100A00001 /* CaretLocator.swift */,
 				9B0000222C39000100A00001 /* ClipboardPaster.swift */,
 				9B0000212C39000100A00001 /* ClipboardMonitor.swift */,
+				9B0000342C39000100A00001 /* SnippetEditorWindowController.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -290,6 +302,7 @@
 				95B574662C39000100A00001 /* FileBrowserViewModel.swift */,
 				D10000022C39000100A00001 /* SettingsViewModel.swift */,
 				9B0000252C39000100A00001 /* ClipboardHistoryViewModel.swift */,
+				9B0000322C39000100A00001 /* SnippetEditorViewModel.swift */,
 			);
 			path = ViewModels;
 			sourceTree = "<group>";
@@ -312,6 +325,7 @@
 				9B0000082C39000100A00001 /* ImageEditorView.swift */,
 				9B0000122C39000100A00001 /* QRCodeResultSheet.swift */,
 				9B0000262C39000100A00001 /* ClipboardHistoryView.swift */,
+				9B0000332C39000100A00001 /* SnippetEditorView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -333,6 +347,7 @@
 				9B0000092C39000100A00001 /* AnnotationTests.swift */,
 				9B0000132C39000100A00001 /* QRCodeReaderTests.swift */,
 				9B0000272C39000100A00001 /* ClipboardHistoryTests.swift */,
+				9B0000352C39000100A00001 /* SnippetTests.swift */,
 				9B00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift */,
 				9B0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift */,
 				9B00000F2C39000100A00001 /* ScreenshotGeometryTests.swift */,
@@ -493,13 +508,17 @@
 				9A0000142C39000100A00001 /* SettingsWindowController.swift in Sources */,
 				9A0000112C39000100A00001 /* QRCodeReader.swift in Sources */,
 				9A0000262C39000100A00001 /* ClipboardHistoryView.swift in Sources */,
+				9A0000332C39000100A00001 /* SnippetEditorView.swift in Sources */,
 				9A0000252C39000100A00001 /* ClipboardHistoryViewModel.swift in Sources */,
+				9A0000322C39000100A00001 /* SnippetEditorViewModel.swift in Sources */,
 				9A0000242C39000100A00001 /* ClipboardHistoryPanelController.swift in Sources */,
 				9A0000232C39000100A00001 /* CaretLocator.swift in Sources */,
 				9A0000222C39000100A00001 /* ClipboardPaster.swift in Sources */,
 				9A0000212C39000100A00001 /* ClipboardMonitor.swift in Sources */,
+				9A0000342C39000100A00001 /* SnippetEditorWindowController.swift in Sources */,
 				9A0000202C39000100A00001 /* ClipboardHistory.swift in Sources */,
 				9A0000302C39000100A00001 /* ClipboardHistoryOptions.swift in Sources */,
+				9A0000312C39000100A00001 /* Snippets.swift in Sources */,
 				9A0000072C39000100A00001 /* AnnotationCanvasView.swift in Sources */,
 				9A00000E2C39000100A00001 /* ScreenshotOverlayWindow.swift in Sources */,
 				9A0000082C39000100A00001 /* ImageEditorView.swift in Sources */,
@@ -525,6 +544,7 @@
 				9A0000092C39000100A00001 /* AnnotationTests.swift in Sources */,
 				9A0000132C39000100A00001 /* QRCodeReaderTests.swift in Sources */,
 				9A0000272C39000100A00001 /* ClipboardHistoryTests.swift in Sources */,
+				9A0000352C39000100A00001 /* SnippetTests.swift in Sources */,
 				9A00000A2C39000100A00001 /* AnnotatedImageExporterTests.swift in Sources */,
 				9A0000102C39000100A00001 /* ScreenshotCoordinatorTests.swift in Sources */,
 				9A00000F2C39000100A00001 /* ScreenshotGeometryTests.swift in Sources */,

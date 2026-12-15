@@ -241,6 +241,8 @@
 "Last Used moves items you paste from the history to the top. Date Copied keeps the order in which they were copied." = "Last Used moves items you paste from the history to the top. Date Copied keeps the order in which they were copied.";
 "Record content that is already in the history" = "Record content that is already in the history";
 "Remove the older copy and replace it" = "Remove the older copy and replace it";
+"Also record image files copied in Finder" = "Also record image files copied in Finder";
+"The image inside the file is saved to the image history. Other files are not recorded." = "The image inside the file is saved to the image history. Other files are not recorded.";
 "Automatic Clearing" = "Automatic Clearing";
 "Clear history when FloatPeek quits" = "Clear history when FloatPeek quits";
 "Clear history periodically" = "Clear history periodically";
@@ -278,3 +280,37 @@
 "px" = "px";
 "Show color code previews" = "Show color code previews";
 "Text such as #FF8800 is shown with a color swatch." = "Text such as #FF8800 is shown with a color swatch.";
+
+/* スニペット */
+"Snippets" = "Snippets";
+"Snippets Shortcut" = "Snippets Shortcut";
+"Snippets appear in the Snippets tab of the popup. Set a shortcut to open the popup on that tab." = "Snippets appear in the Snippets tab of the popup. Set a shortcut to open the popup on that tab.";
+"Edit Snippets…" = "Edit Snippets…";
+"Edit Snippets" = "Edit Snippets";
+"Open folder" = "Open folder";
+"Untitled Folder" = "Untitled Folder";
+"New Folder" = "New Folder";
+"New Snippet" = "New Snippet";
+"Add Folder" = "Add Folder";
+"Add Snippet" = "Add Snippet";
+"Move Up" = "Move Up";
+"Move Down" = "Move Down";
+"Import from Clipy…" = "Import from Clipy…";
+"Export…" = "Export…";
+"Import and Export" = "Import and Export";
+"Delete this folder and its snippets?" = "Delete this folder and its snippets?";
+"Delete this snippet?" = "Delete this snippet?";
+"No snippets yet" = "No snippets yet";
+"Add a folder, then add snippets to it." = "Add a folder, then add snippets to it.";
+"Select a folder or snippet." = "Select a folder or snippet.";
+"Name" = "Name";
+"Content" = "Content";
+"Show in the popup" = "Show in the popup";
+"%d snippets" = "%d snippets";
+"The content is pasted as plain text. The name is shown in the popup." = "The content is pasted as plain text. The name is shown in the popup.";
+"Choose a snippet file exported from Clipy or FloatPeek." = "Choose a snippet file exported from Clipy or FloatPeek.";
+"Imported %d folders." = "Imported %d folders.";
+"This file is not a snippet file exported from Clipy or FloatPeek." = "This file is not a snippet file exported from Clipy or FloatPeek.";
+"Could not read the file." = "Could not read the file.";
+"Exported the snippets." = "Exported the snippets.";
+"Could not save the file." = "Could not save the file.";

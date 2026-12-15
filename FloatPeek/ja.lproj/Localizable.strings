@@ -241,6 +241,8 @@
 "Last Used moves items you paste from the history to the top. Date Copied keeps the order in which they were copied." = "最終使用日は、履歴から貼り付けた項目を先頭へ移します。コピーした日は、コピーした順のまま並べます。";
 "Record content that is already in the history" = "重複した履歴をコピーする";
 "Remove the older copy and replace it" = "古い履歴を削除して置き換える";
+"Also record image files copied in Finder" = "Finder でコピーした画像ファイルも記録する";
+"The image inside the file is saved to the image history. Other files are not recorded." = "ファイルの中の画像を画像の履歴に残します。画像以外のファイルは記録しません。";
 "Automatic Clearing" = "履歴の自動削除";
 "Clear history when FloatPeek quits" = "FloatPeek の終了時に履歴を削除";
 "Clear history periodically" = "履歴の定期削除";
@@ -278,3 +280,37 @@
 "px" = "px";
 "Show color code previews" = "カラーコードのプレビューを表示";
 "Text such as #FF8800 is shown with a color swatch." = "#FF8800 のようなテキストに色見本を添えます。";
+
+/* スニペット */
+"Snippets" = "スニペット";
+"Snippets Shortcut" = "スニペットのショートカット";
+"Snippets appear in the Snippets tab of the popup. Set a shortcut to open the popup on that tab." = "スニペットはポップアップの「スニペット」タブに出ます。ショートカットを設定すると、そのタブでポップアップを開けます。";
+"Edit Snippets…" = "スニペットを編集…";
+"Edit Snippets" = "スニペットの編集";
+"Open folder" = "フォルダを開く";
+"Untitled Folder" = "名称未設定フォルダ";
+"New Folder" = "新規フォルダ";
+"New Snippet" = "新規スニペット";
+"Add Folder" = "フォルダを追加";
+"Add Snippet" = "スニペットを追加";
+"Move Up" = "上へ移動";
+"Move Down" = "下へ移動";
+"Import from Clipy…" = "Clipy から読み込む…";
+"Export…" = "書き出す…";
+"Import and Export" = "読み込みと書き出し";
+"Delete this folder and its snippets?" = "このフォルダと中のスニペットを削除しますか？";
+"Delete this snippet?" = "このスニペットを削除しますか？";
+"No snippets yet" = "スニペットはまだありません";
+"Add a folder, then add snippets to it." = "フォルダを作り、その中にスニペットを追加します。";
+"Select a folder or snippet." = "フォルダかスニペットを選んでください。";
+"Name" = "名前";
+"Content" = "本文";
+"Show in the popup" = "ポップアップに表示する";
+"%d snippets" = "スニペット %d 件";
+"The content is pasted as plain text. The name is shown in the popup." = "本文はプレーンテキストで貼り付けます。ポップアップには名前を表示します。";
+"Choose a snippet file exported from Clipy or FloatPeek." = "Clipy か FloatPeek から書き出したスニペットのファイルを選んでください。";
+"Imported %d folders." = "%d 個のフォルダを読み込みました。";
+"This file is not a snippet file exported from Clipy or FloatPeek." = "Clipy か FloatPeek から書き出したスニペットのファイルではありません。";
+"Could not read the file." = "ファイルを読めませんでした。";
+"Exported the snippets." = "スニペットを書き出しました。";
+"Could not save the file." = "ファイルを保存できませんでした。";

@@ -413,6 +413,8 @@ struct AppSettings {
     static let clipboardHistoryShortcutKeyCodeKey = "clipboardHistoryShortcutKeyCode"
     static let clipboardHistoryShortcutModifiersKey = "clipboardHistoryShortcutModifiers"
     static let clipboardHistoryLastKindKey = "clipboardHistoryLastKind"
+    static let snippetShortcutKeyCodeKey = "snippetShortcutKeyCode"
+    static let snippetShortcutModifiersKey = "snippetShortcutModifiers"
 
     /// 表示切り替えの ⌘⇧1 と並べる。⌘⇧V は多くのアプリの「スタイルなしで貼り付け」とぶつかるため避ける
     static let defaultClipboardHistoryShortcut = KeyboardShortcut(
@@ -484,6 +486,36 @@ struct AppSettings {
             modifiersKey: clipboardHistoryShortcutModifiersKey,
             to: userDefaults
         )
+    }
+
+    /// スニペットのタブでポップアップを開くショートカット。既定は未設定
+    static func loadSnippetShortcut(
+        from userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) -> KeyboardShortcut? {
+        KeyboardShortcut.loadOptional(
+            keyCodeKey: snippetShortcutKeyCodeKey,
+            modifiersKey: snippetShortcutModifiersKey,
+            from: userDefaults
+        )
+    }
+
+    static func saveSnippetShortcut(
+        _ shortcut: KeyboardShortcut?,
+        to userDefaults: PreferencesStoring = AppEnvironment.preferences
+    ) {
+        if let shortcut {
+            shortcut.save(
+                keyCodeKey: snippetShortcutKeyCodeKey,
+                modifiersKey: snippetShortcutModifiersKey,
+                to: userDefaults
+            )
+        } else {
+            KeyboardShortcut.clear(
+                keyCodeKey: snippetShortcutKeyCodeKey,
+                modifiersKey: snippetShortcutModifiersKey,
+                in: userDefaults
+            )
+        }
     }
 
     /// 前回開いていた履歴のタブ。保存されていないか知らない値ならテキスト

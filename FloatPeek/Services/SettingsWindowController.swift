@@ -103,7 +103,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 onToggleWindow: WindowManager.shared.toggleWindow,
                 onCaptureScreenshot: { ScreenshotCoordinator.shared.beginCapture() },
                 onShowClipboardHistory: { ClipboardHistoryPanelController.shared.toggle() },
-                onClearClipboardHistory: { ClipboardHistoryStore.shared.removeAll() }
+                onClearClipboardHistory: { ClipboardHistoryStore.shared.removeAll() },
+                onShowSnippets: { ClipboardHistoryPanelController.shared.toggleSnippets() },
+                onEditSnippets: { SnippetEditorWindowController.shared.show() }
             ),
             updateManager: updateManager,
             onPaneChange: { [weak self] pane in

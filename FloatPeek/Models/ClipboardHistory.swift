@@ -6,6 +6,8 @@ import Foundation
 enum ClipboardHistoryKind: String, CaseIterable, Identifiable {
     case text
     case image
+    /// 履歴ではなく、自分で登録した定型文（SnippetStore）
+    case snippet
 
     var id: Self {
         self
@@ -17,6 +19,8 @@ enum ClipboardHistoryKind: String, CaseIterable, Identifiable {
             return "Text"
         case .image:
             return "Images"
+        case .snippet:
+            return "Snippets"
         }
     }
 }
@@ -113,6 +117,21 @@ struct PreparedClipboardImage: Sendable {
             pixelHeight: bitmap.pixelsHigh,
             sha256: digest.map { String(format: "%02x", $0) }.joined()
         )
+    }
+
+    /// これより大きい画像ファイルは読まない。巨大なファイルで変換が長引いたり、メモリを使い切ったりしないようにする
+    nonisolated static let maximumFileSize = 100 * 1024 * 1024
+
+    /// 画像ファイルを読んで PNG に変換する。普通のファイルでない、大きすぎる、画像として読めなければ nil
+    nonisolated static func prepare(contentsOf url: URL) -> PreparedClipboardImage? {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              let fileSize = values.fileSize,
+              fileSize <= maximumFileSize,
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+            return nil
+        }
+        return prepare(from: data)
     }
 }
 

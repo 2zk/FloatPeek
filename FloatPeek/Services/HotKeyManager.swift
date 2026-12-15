@@ -11,6 +11,8 @@ enum HotKeyAction: UInt32, CaseIterable {
     case cancelScreenshot = 3
     /// クリップボード履歴のポップアップ
     case showClipboardHistory = 4
+    /// スニペットのタブでポップアップを開く
+    case showSnippets = 5
 }
 
 @MainActor

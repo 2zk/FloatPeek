@@ -81,6 +81,8 @@ struct ClipboardHistoryOptions: Equatable {
     var sortOrder: ClipboardHistorySortOrder = .lastUsed
     /// 選んだ後に前面のアプリへ貼り付ける。オフならクリップボードへ戻すだけ
     var pastesAfterChoosing = true
+    /// Finder でコピーした画像ファイルを、中身の画像として記録する
+    var recordsFinderImageFiles = true
     var clearsOnQuit = false
     var clearsPeriodically = false
     var clearInterval: ClipboardHistoryClearInterval = .oneHour
@@ -192,6 +194,7 @@ struct ClipboardHistoryOptions: Equatable {
         static let replacesDuplicates = "clipboardReplacesDuplicates"
         static let sortOrder = "clipboardHistorySortOrder"
         static let pastesAfterChoosing = "clipboardPastesAfterChoosing"
+        static let recordsFinderImageFiles = "clipboardRecordsFinderImageFiles"
         static let clearsOnQuit = "clipboardClearsHistoryOnQuit"
         static let clearsPeriodically = "clipboardClearsHistoryPeriodically"
         static let clearInterval = "clipboardHistoryClearIntervalMinutes"
@@ -229,6 +232,7 @@ struct ClipboardHistoryOptions: Equatable {
         options.sortOrder = userDefaults.string(forKey: Key.sortOrder)
             .flatMap(ClipboardHistorySortOrder.init(rawValue:)) ?? defaults.sortOrder
         options.pastesAfterChoosing = bool(Key.pastesAfterChoosing, defaults.pastesAfterChoosing)
+        options.recordsFinderImageFiles = bool(Key.recordsFinderImageFiles, defaults.recordsFinderImageFiles)
         options.clearsOnQuit = bool(Key.clearsOnQuit, defaults.clearsOnQuit)
         options.clearsPeriodically = bool(Key.clearsPeriodically, defaults.clearsPeriodically)
         options.clearInterval = (userDefaults.object(forKey: Key.clearInterval) as? Int)
@@ -258,6 +262,7 @@ struct ClipboardHistoryOptions: Equatable {
         userDefaults.set(options.replacesDuplicates, forKey: Key.replacesDuplicates)
         userDefaults.set(options.sortOrder.rawValue, forKey: Key.sortOrder)
         userDefaults.set(options.pastesAfterChoosing, forKey: Key.pastesAfterChoosing)
+        userDefaults.set(options.recordsFinderImageFiles, forKey: Key.recordsFinderImageFiles)
         userDefaults.set(options.clearsOnQuit, forKey: Key.clearsOnQuit)
         userDefaults.set(options.clearsPeriodically, forKey: Key.clearsPeriodically)
         userDefaults.set(options.clearInterval.rawValue, forKey: Key.clearInterval)

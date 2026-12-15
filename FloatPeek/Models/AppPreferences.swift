@@ -24,6 +24,7 @@ final class AppPreferences: ObservableObject {
     @Published private(set) var clipboardImageHistoryLimit: Int
     @Published private(set) var clipboardHistoryShortcut: KeyboardShortcut
     @Published private(set) var clipboardHistoryOptions: ClipboardHistoryOptions
+    @Published private(set) var snippetShortcut: KeyboardShortcut?
 
     private let userDefaults: PreferencesStoring
 
@@ -47,6 +48,7 @@ final class AppPreferences: ObservableObject {
         clipboardImageHistoryLimit = AppSettings.loadClipboardImageHistoryLimit(from: userDefaults)
         clipboardHistoryShortcut = AppSettings.loadClipboardHistoryShortcut(from: userDefaults)
         clipboardHistoryOptions = ClipboardHistoryOptions.load(from: userDefaults)
+        snippetShortcut = AppSettings.loadSnippetShortcut(from: userDefaults)
     }
 
     func setShortcut(_ shortcut: KeyboardShortcut) {
@@ -139,9 +141,19 @@ final class AppPreferences: ObservableObject {
         clipboardHistoryOptions = options.clamped()
     }
 
+    func setSnippetShortcut(_ shortcut: KeyboardShortcut?) {
+        AppSettings.saveSnippetShortcut(shortcut, to: userDefaults)
+        snippetShortcut = shortcut
+    }
+
     /// 登録するショートカット。記録をオフにしているときは登録しない
     var registeredClipboardHistoryShortcut: KeyboardShortcut? {
         clipboardHistoryEnabled ? clipboardHistoryShortcut : nil
+    }
+
+    /// 登録するスニペットのショートカット。履歴と同じポップアップを使うので、記録をオフにしているときは登録しない
+    var registeredSnippetShortcut: KeyboardShortcut? {
+        clipboardHistoryEnabled ? snippetShortcut : nil
     }
 
     // MARK: - 注釈エディタ
