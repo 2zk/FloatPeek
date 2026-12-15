@@ -128,12 +128,7 @@ final class QuickLookManager: NSObject,
     }
 
     private func makeBackgroundColor() -> NSColor {
-        NSColor(
-            srgbRed: backgroundColor.red,
-            green: backgroundColor.green,
-            blue: backgroundColor.blue,
-            alpha: 1
-        )
+        backgroundColor.nsColor
     }
 
     private func makePreviewItem(fileURL: URL) -> PreviewItem {
@@ -141,5 +136,12 @@ final class QuickLookManager: NSObject,
             fileURL: fileURL,
             title: "\(localized("FloatPeek Quick Look")) — \(fileURL.lastPathComponent)"
         )
+    }
+}
+
+extension QuickLookBackgroundColor {
+    /// プレビューと画像エディタの枠に塗る色
+    var nsColor: NSColor {
+        NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
     }
 }

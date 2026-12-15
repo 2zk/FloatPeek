@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// ⌘S の保存方法
@@ -44,10 +45,20 @@ final class ImageEditorWindowController: NSObject, ImageEditing {
     private let preferences: AppPreferences
     /// 開いているエディタ。後ろほど新しい
     private(set) var sessions: [ImageEditorSession] = []
+    private var frameColorObservation: AnyCancellable?
 
     private init(preferences: AppPreferences = .shared) {
         self.preferences = preferences
         super.init()
+
+        // プレビューと同じ色の枠にして、ひと目で FloatPeek のウィンドウだと分かるようにする
+        frameColorObservation = preferences.$quickLookBackgroundColor
+            .dropFirst()
+            .sink { [weak self] color in
+                MainActor.assumeIsolated {
+                    self?.sessions.forEach { $0.applyFrameColor(color) }
+                }
+            }
 
         let center = NotificationCenter.default
         center.addObserver(
@@ -188,7 +199,10 @@ final class ImageEditorWindowController: NSObject, ImageEditing {
         let previousFrame = (replacedSession ?? sessions.last)?.window.frame
         replacedSession?.closeWithoutConfirmation()
 
-        let session = ImageEditorSession(document: document) { [weak self] closedSession in
+        let session = ImageEditorSession(
+            document: document,
+            frameColor: preferences.quickLookBackgroundColor
+        ) { [weak self] closedSession in
             self?.sessions.removeAll { $0 === closedSession }
         }
         session.place(previousFrame: previousFrame, isReplacing: replacedSession != nil)
@@ -224,6 +238,8 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
     /// ツールが 7 つ並んでも切れない幅
     private static let minimumSize = CGSize(width: 680, height: 420)
     private static let maximumScreenFraction: CGFloat = 0.85
+    /// 内容の周りに見せる、設定色の枠の太さ
+    static let frameWidth: CGFloat = 4
 
     let document: AnnotationDocument
     let window: NSWindow
@@ -232,13 +248,19 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
     var capturedClipboardChangeCount: Int?
     private let onClose: (ImageEditorSession) -> Void
 
-    init(document: AnnotationDocument, onClose: @escaping (ImageEditorSession) -> Void) {
+    init(
+        document: AnnotationDocument,
+        frameColor: QuickLookBackgroundColor,
+        onClose: @escaping (ImageEditorSession) -> Void
+    ) {
         self.document = document
         self.onClose = onClose
         self.window = Self.makeWindow()
         super.init()
 
         window.delegate = self
+        applyFrameColor(frameColor)
+        // 枠の内側は通常の背景にして、ツールバーやボタンの見やすさは変えない
         let hostingView = NSHostingView(
             rootView: ImageEditorView(
                 document: document,
@@ -247,11 +269,18 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
                 onSave: { [weak self] in self?.saveCopy() },
                 onClose: { [weak self] in self?.close() }
             )
+            .background(Color(nsColor: .windowBackgroundColor))
+            .padding([.horizontal, .bottom], Self.frameWidth)
         )
         // SwiftUI の内容に合わせてウィンドウサイズが勝手に変わらないようにする
         hostingView.sizingOptions = []
         window.contentView = hostingView
         window.title = localizedFormat("Edit — %@", document.sourceURL.lastPathComponent)
+    }
+
+    /// タイトルバーと内容の周りを、プレビューの背景と同じ色で塗る
+    func applyFrameColor(_ color: QuickLookBackgroundColor) {
+        window.backgroundColor = color.normalized().nsColor
     }
 
     /// 画像の等倍表示に近い大きさにして置く。置き換えなら `previousFrame` の左上にそろえ、
@@ -302,8 +331,8 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
     private static func contentSize(imageSize: CGSize, backingScale: CGFloat, visibleFrame: CGRect) -> CGSize {
         let padding = AnnotationCanvasNSView.imagePadding * 2
         let desiredContentSize = CGSize(
-            width: imageSize.width / backingScale + padding,
-            height: imageSize.height / backingScale + padding + chromeHeight
+            width: imageSize.width / backingScale + padding + frameWidth * 2,
+            height: imageSize.height / backingScale + padding + chromeHeight + frameWidth
         )
         let maximumSize = CGSize(
             width: visibleFrame.width * maximumScreenFraction,
@@ -462,6 +491,8 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
         )
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
+        // タイトルバーにもウィンドウの背景色（枠の色）を見せる
+        window.titlebarAppearsTransparent = true
         window.level = ImageEditorWindowController.windowLevel(appIsActive: NSApp.isActive)
         window.collectionBehavior.insert(.fullScreenAuxiliary)
         window.contentMinSize = minimumSize
