@@ -67,6 +67,9 @@ struct ClipboardHistoryView: View {
                 viewModel.selectedRowFrame = frame
             }
         }
+        // パネルは .fullSizeContentView で透明なタイトルバーを持つ。その分（約 28pt）下へずらされると、
+        // 中身に合わせた高さの計算と全文表示の位置が狂うので、パネルの上端から並べる
+        .ignoresSafeArea()
     }
 
     private var separator: some View {
