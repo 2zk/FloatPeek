@@ -752,7 +752,7 @@ struct SettingsView: View {
                 "While FloatPeek is running, the whole history is cleared at the chosen interval."
             ))
         }
-        .disabled(!viewModel.clipboardHistoryEnabled)
+        // 記録をオフにしても残っている履歴には効くので、オフの間も変えられるようにする
     }
 
     private var clipboardListLayoutSection: some View {

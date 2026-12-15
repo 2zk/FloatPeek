@@ -168,7 +168,7 @@ struct ClipboardHistoryOptions: Equatable {
 
     /// 一覧に出すテキスト。改行を空白にまとめ、最大文字数を超えた分は … にする
     func title(for clip: TextClip) -> String {
-        Self.truncated(clip.preview, to: maximumTitleLength)
+        Self.truncated(clip.preview(maximumLength: maximumTitleLength), to: maximumTitleLength)
     }
 
     /// ツールチップに出す全文。出さない設定なら nil
@@ -286,11 +286,13 @@ struct ClipboardHistoryOptions: Equatable {
     }
 
     /// 文字（書記素）単位で切り詰める。切ったときだけ … を付ける
+    /// 長いテキストでも全文を数えないよう、先頭から `maximumLength` 文字だけ進めて判定する
     static func truncated(_ text: String, to maximumLength: Int) -> String {
-        guard text.count > maximumLength else {
+        guard let end = text.index(text.startIndex, offsetBy: maximumLength, limitedBy: text.endIndex),
+              end < text.endIndex else {
             return text
         }
-        return String(text.prefix(maximumLength)) + "…"
+        return String(text[..<end]) + "…"
     }
 }
 
@@ -303,6 +305,10 @@ struct ClipboardColorCode: Equatable {
     let alpha: Double
 
     init?(text: String) {
+        // 前後の空白を除いても 9 文字（#RRGGBBAA）に収まらない長さなら、全文を見ずに外す
+        guard text.utf8.count <= 64 else {
+            return nil
+        }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix("#") else {
             return nil

@@ -958,6 +958,51 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertNotNil(failingContext.viewModel.clipboardErrorMessage)
     }
 
+    func testShortcutThatCouldNotBeRestoredAfterRecordingIsReported() {
+        let shortcutRegistrar = TestShortcutRegistrar()
+        let context = makeContext(shortcutRegistrar: shortcutRegistrar)
+        context.viewModel.setRecordingShortcut(true)
+        shortcutRegistrar.failingRestoreIDs = [.toggleWindow, .showClipboardHistory]
+
+        context.viewModel.setRecordingShortcut(false)
+
+        XCTAssertNotNil(context.viewModel.errorMessage, "表示切り替えが効かなくなったことを知らせる")
+        XCTAssertNotNil(context.viewModel.clipboardErrorMessage)
+        XCTAssertNil(context.viewModel.screenshotErrorMessage)
+    }
+
+    func testSavedShortcutWithoutRequiredModifierFallsBackToDefault() {
+        let preferences = InMemoryPreferences()
+        let shiftOnly = KeyboardShortcut(keyCode: UInt32(kVK_ANSI_A), carbonModifiers: UInt32(shiftKey))
+        shiftOnly.save(to: preferences)
+        AppSettings.saveScreenshotShortcut(shiftOnly, to: preferences)
+
+        XCTAssertEqual(KeyboardShortcut.load(from: preferences), AppSettings.defaultShortcut)
+        XCTAssertNil(AppSettings.loadScreenshotShortcut(from: preferences))
+        XCTAssertFalse(shiftOnly.isValid)
+        XCTAssertTrue(KeyboardShortcut(keyCode: UInt32(kVK_ANSI_A), carbonModifiers: UInt32(optionKey | shiftKey)).isValid)
+    }
+
+    func testDebugBuildDoesNotStartUpdater() {
+        let feedURL = "https://example.com/appcast.xml"
+        let publicKey = "public-key"
+        XCTAssertTrue(SparkleUpdateDriver.hasValidConfiguration(
+            bundleIdentifier: "com.floatpeek.FloatPeek",
+            feedURL: feedURL,
+            publicKey: publicKey
+        ))
+        XCTAssertFalse(SparkleUpdateDriver.hasValidConfiguration(
+            bundleIdentifier: "com.floatpeek.FloatPeek.debug",
+            feedURL: feedURL,
+            publicKey: publicKey
+        ), "Debug ビルドが配布版に置き換わらないよう、本番の更新を動かさない")
+        XCTAssertFalse(SparkleUpdateDriver.hasValidConfiguration(
+            bundleIdentifier: "com.floatpeek.FloatPeek",
+            feedURL: feedURL,
+            publicKey: "$(SPARKLE_PUBLIC_ED_KEY)"
+        ))
+    }
+
     func testClipboardLimitsAreSavedClamped() {
         let context = makeContext()
         context.viewModel.clipboardTextHistoryLimit = 30
@@ -1104,8 +1149,12 @@ private final class TestShortcutRegistrar: ShortcutRegistering {
         return true
     }
 
-    func setSuspended(_ isSuspended: Bool) {
+    /// 記録を終えて戻すときに戻せない用途（記録中にほかのアプリが同じキーを取った場合）
+    var failingRestoreIDs: [HotKeyAction] = []
+
+    func setSuspended(_ isSuspended: Bool) -> [HotKeyAction] {
         suspendedStates.append(isSuspended)
+        return isSuspended ? [] : failingRestoreIDs
     }
 }
 

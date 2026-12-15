@@ -74,6 +74,11 @@ final class ClipboardPaster {
             monitor.checkForChanges()
         }
         guard write(item) else {
+            // 画像ファイルが外から消されていれば、二度と戻せないので履歴から外す
+            if case .image(let clip) = item,
+               !FileManager.default.fileExists(atPath: store.imageURL(for: clip).path) {
+                store.remove(item)
+            }
             return .failed
         }
         monitor.ignoreCurrentChange()

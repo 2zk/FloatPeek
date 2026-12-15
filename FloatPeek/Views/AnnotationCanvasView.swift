@@ -66,23 +66,44 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate, NSUserInterface
         case creating(Annotation.ID)
     }
 
-    private static let toolKeyCodes: [Int: AnnotationTool] = [
-        kVK_ANSI_V: .select,
-        kVK_ANSI_R: .rectangle,
-        kVK_ANSI_F: .fill,
-        kVK_ANSI_A: .arrow,
-        kVK_ANSI_T: .text,
-        kVK_ANSI_B: .callout,
-        kVK_ANSI_N: .badge
+    private static let toolKeys: [Character: AnnotationTool] = [
+        "v": .select,
+        "r": .rectangle,
+        "f": .fill,
+        "a": .arrow,
+        "t": .text,
+        "b": .callout,
+        "n": .badge
     ]
 
-    private static let colorKeyCodes: [Int: AnnotationColor] = [
-        kVK_ANSI_1: .red,
-        kVK_ANSI_2: .yellow,
-        kVK_ANSI_3: .blue,
-        kVK_ANSI_4: .green,
-        kVK_ANSI_5: .black
+    private static let colorKeys: [Character: AnnotationColor] = [
+        "1": .red,
+        "2": .yellow,
+        "3": .blue,
+        "4": .green,
+        "5": .black
     ]
+
+    /// 英字・数字が得られないとき（かな入力など）に使う、US 配列での位置と文字
+    private static let usLayoutCharacters: [Int: Character] = [
+        kVK_ANSI_A: "a", kVK_ANSI_B: "b", kVK_ANSI_C: "c", kVK_ANSI_F: "f", kVK_ANSI_L: "l",
+        kVK_ANSI_N: "n", kVK_ANSI_R: "r", kVK_ANSI_S: "s", kVK_ANSI_T: "t", kVK_ANSI_V: "v",
+        kVK_ANSI_Z: "z",
+        kVK_ANSI_1: "1", kVK_ANSI_2: "2", kVK_ANSI_3: "3", kVK_ANSI_4: "4", kVK_ANSI_5: "5"
+    ]
+
+    /// 押したキーの刻印の文字（英小文字か数字）。ドイツ語配列や Dvorak でも刻印どおりに動くよう、
+    /// キーの位置ではなく入力される文字で判定する。かな入力などで英数字が得られないときは US 配列の位置で判定する
+    static func keyCharacter(of event: NSEvent) -> Character? {
+        if let characters = event.charactersIgnoringModifiers?.lowercased(),
+           characters.count == 1,
+           let character = characters.first,
+           character.isASCII,
+           character.isLetter || character.isNumber {
+            return character
+        }
+        return usLayoutCharacters[Int(event.keyCode)]
+    }
 
     private var interaction: Interaction = .none
 
@@ -422,9 +443,10 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate, NSUserInterface
                 beginTextEditing(selected.id, isNew: false)
             }
         default:
-            if let tool = Self.toolKeyCodes[keyCode] {
+            let character = Self.keyCharacter(of: event)
+            if let tool = character.flatMap({ Self.toolKeys[$0] }) {
                 document.tool = tool
-            } else if let color = Self.colorKeyCodes[keyCode] {
+            } else if let color = character.flatMap({ Self.colorKeys[$0] }) {
                 document.setColor(color)
             } else {
                 super.keyDown(with: event)
@@ -439,8 +461,9 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate, NSUserInterface
 
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let keyCode = Int(event.keyCode)
+        let character = Self.keyCharacter(of: event)
 
-        if keyCode == kVK_ANSI_S, modifiers == .command {
+        if character == "s", modifiers == .command {
             commitTextEditing()
             onSave()
             return true
@@ -459,7 +482,7 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate, NSUserInterface
 
         if let editor = textField?.currentEditor() as? NSTextView {
             // 文字を選択していない入力中の ⌘C は、入力を確定して画像をコピーする（Return を挟まずに貼り付けられる）
-            if keyCode == kVK_ANSI_C, modifiers == .command,
+            if character == "c", modifiers == .command,
                editor.selectedRange().length == 0, !editor.hasMarkedText() {
                 commitTextEditing()
                 window?.makeFirstResponder(self)
@@ -475,20 +498,20 @@ final class AnnotationCanvasNSView: NSView, NSTextFieldDelegate, NSUserInterface
 
         // 編集メニューのキー相当より先にここで受け、1 回の押下で 1 回だけ動かす。
         // メニューからのクリックは下の undo(_:) などで受ける
-        switch (keyCode, modifiers) {
-        case (kVK_ANSI_Z, .command):
+        switch (character, modifiers) {
+        case ("z", .command):
             undo(nil)
             return true
-        case (kVK_ANSI_Z, [.command, .shift]):
+        case ("z", [.command, .shift]):
             redo(nil)
             return true
-        case (kVK_ANSI_C, .command):
+        case ("c", .command):
             copy(nil)
             return true
-        case (kVK_ANSI_L, .command):
+        case ("l", .command):
             rotate(.counterclockwise)
             return true
-        case (kVK_ANSI_R, .command):
+        case ("r", .command):
             rotate(.clockwise)
             return true
         default:

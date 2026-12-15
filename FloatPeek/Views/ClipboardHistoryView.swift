@@ -128,7 +128,7 @@ struct ClipboardHistoryView: View {
         .help(toolTip(for: row) ?? "")
         .onHover { isHovering in
             if isHovering {
-                viewModel.select(row)
+                viewModel.hover(row, mouseLocation: NSEvent.mouseLocation)
             }
         }
         .onTapGesture {

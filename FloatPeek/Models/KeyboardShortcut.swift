@@ -11,9 +11,15 @@ struct KeyboardShortcut: Equatable {
         "\(modifierDisplayName)\(keyDisplayName ?? localized("Unknown"))"
     }
 
+    /// 名前の分かるキーで、⌘・⌃・⌥ のいずれかを含む
     @MainActor
     var isValid: Bool {
-        keyDisplayName != nil
+        keyDisplayName != nil && hasRequiredModifier
+    }
+
+    /// Shift だけの組み合わせは、ほかのアプリで大文字が打てなくなるため使わない
+    var hasRequiredModifier: Bool {
+        carbonModifiers & Self.requiredModifierMask != 0
     }
 
     private var modifierDisplayName: String {
@@ -99,7 +105,8 @@ struct KeyboardShortcut: Equatable {
         )
     }
 
-    /// 保存されていなければ nil を返す
+    /// 保存されていなければ nil を返す。⌘・⌃・⌥ を含まない古い保存値（以前は Shift だけでも記録できた）も
+    /// 使わずに nil を返し、既定値か未設定に戻す
     static func loadOptional(
         keyCodeKey: String,
         modifiersKey: String,
@@ -110,10 +117,11 @@ struct KeyboardShortcut: Equatable {
             return nil
         }
 
-        return KeyboardShortcut(
+        let shortcut = KeyboardShortcut(
             keyCode: UInt32(userDefaults.integer(forKey: keyCodeKey)),
             carbonModifiers: UInt32(userDefaults.integer(forKey: modifiersKey))
         )
+        return shortcut.hasRequiredModifier ? shortcut : nil
     }
 
     func save(keyCodeKey: String, modifiersKey: String, to userDefaults: PreferencesStoring) {

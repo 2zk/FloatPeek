@@ -10,6 +10,8 @@ struct ImageEditorView: View {
     @State private var isQRSheetPresented = false
     /// nil は未読み取り。結果を覚えて2回目は読み直さない（回転すると並び順が変わるので読み直す）
     @State private var qrScanState: QRScanState?
+    /// 最後に始めた読み取り。回したあとに古い読み取りの結果が届いても使わない
+    @State private var qrScanID = UUID()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,7 +55,9 @@ struct ImageEditorView: View {
                 .padding(.vertical, 8)
         }
         .onChange(of: document.quarterTurns) { _, _ in
+            // 読み取り中の結果は回す前の画像のものなので、届いても使わない
             qrScanState = nil
+            qrScanID = UUID()
         }
         .sheet(isPresented: $isQRSheetPresented) {
             QRCodeResultSheet(state: qrScanState ?? .scanning) {
@@ -73,6 +77,8 @@ struct ImageEditorView: View {
 
         qrScanState = .scanning
         let image = document.image
+        let scanID = UUID()
+        qrScanID = scanID
         Task {
             let state = await Task.detached(priority: .userInitiated) { () -> QRScanState in
                 do {
@@ -83,6 +89,10 @@ struct ImageEditorView: View {
                     return .failed
                 }
             }.value
+            // 読み取り中に画像を回していたら、古い結果で上書きしない
+            guard qrScanID == scanID else {
+                return
+            }
             qrScanState = state
         }
     }

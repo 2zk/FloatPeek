@@ -60,6 +60,10 @@ final class AnnotationDocument: ObservableObject {
     }
 
     private var undoStack: [EditorState] = []
+    /// 回した画像を作る。テストで失敗を再現できるよう差し替えられる
+    var makeRotatedImage: (CGImage, Int) -> CGImage? = { image, quarterTurns in
+        AnnotationDocument.rotatedImage(image, quarterTurns: quarterTurns)
+    }
     private var redoStack: [EditorState] = []
     private var pendingSnapshot: EditorState?
     private var statusClearTask: Task<Void, Never>?
@@ -182,10 +186,17 @@ final class AnnotationDocument: ObservableObject {
     /// 元ファイルが同じ名前の新しい撮影で置き換わったか。置き換わった画像は、同じ画像として前に出さない
     private(set) var isSourceReplaced = false
 
+    /// 元ファイルが置き換わったと分かったとき。ウィンドウのタイトルを付け直すのに使う
+    var onSourceReplaced: (() -> Void)?
+
     /// 元ファイルが同じ名前の新しい撮影で置き換わったときに呼ぶ。以後の ⌘S は別名で保存し、新しい撮影を上書きしない
     func markSourceReplaced() {
+        let wasReplaced = isSourceReplaced
         isSourceReplaced = true
         saveMode = .editedCopy
+        if !wasReplaced {
+            onSourceReplaced?()
+        }
     }
 
     // MARK: - 下部の案内
@@ -340,23 +351,32 @@ final class AnnotationDocument: ObservableObject {
 
     func undo() {
         finishPendingChange()
-        guard let snapshot = undoStack.popLast() else {
+        guard let snapshot = undoStack.last else {
             return
         }
 
-        redoStack.append(currentState)
-        restore(snapshot)
+        // 画像を回し直せなかったときは状態が変わらないので、履歴も動かさない
+        let current = currentState
+        guard restore(snapshot) else {
+            return
+        }
+        undoStack.removeLast()
+        redoStack.append(current)
         disarmDiscard()
     }
 
     func redo() {
         finishPendingChange()
-        guard let snapshot = redoStack.popLast() else {
+        guard let snapshot = redoStack.last else {
             return
         }
 
-        undoStack.append(currentState)
-        restore(snapshot)
+        let current = currentState
+        guard restore(snapshot) else {
+            return
+        }
+        redoStack.removeLast()
+        undoStack.append(current)
         disarmDiscard()
     }
 
@@ -366,7 +386,7 @@ final class AnnotationDocument: ObservableObject {
     func rotate(_ direction: ImageRotationDirection) {
         finishPendingChange()
         let turns = (quarterTurns + direction.quarterTurns) % 4
-        guard let rotatedImage = Self.rotatedImage(originalImage, quarterTurns: turns) else {
+        guard let rotatedImage = makeRotatedImage(originalImage, turns) else {
             NSLog("FloatPeek: failed to rotate the image.")
             return
         }
@@ -434,11 +454,12 @@ final class AnnotationDocument: ObservableObject {
         endChange()
     }
 
-    private func restore(_ snapshot: EditorState) {
+    /// 状態を戻す。画像を回し直せなかったときは何も変えずに false を返す
+    private func restore(_ snapshot: EditorState) -> Bool {
         if snapshot.quarterTurns != quarterTurns {
-            guard let restoredImage = Self.rotatedImage(originalImage, quarterTurns: snapshot.quarterTurns) else {
+            guard let restoredImage = makeRotatedImage(originalImage, snapshot.quarterTurns) else {
                 NSLog("FloatPeek: failed to rotate the image.")
-                return
+                return false
             }
             setImage(restoredImage, quarterTurns: snapshot.quarterTurns)
         }
@@ -446,6 +467,7 @@ final class AnnotationDocument: ObservableObject {
         if let selectedID, annotation(withID: selectedID) == nil {
             self.selectedID = nil
         }
+        return true
     }
 
     private func setImage(_ newImage: CGImage, quarterTurns turns: Int) {
@@ -490,18 +512,11 @@ final class AnnotationDocument: ObservableObject {
         let width = CGFloat(image.width)
         let height = CGFloat(image.height)
         let swapsSides = turns % 2 == 1
-        let colorSpace = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
-            ?? CGColorSpace(name: CGColorSpace.sRGB)
-        guard let colorSpace,
-              let context = CGContext(
-                data: nil,
-                width: swapsSides ? image.height : image.width,
-                height: swapsSides ? image.width : image.height,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else {
+        guard let context = AnnotatedImageExporter.makeContext(
+            width: swapsSides ? image.height : image.width,
+            height: swapsSides ? image.width : image.height,
+            matching: image
+        ) else {
             return nil
         }
 

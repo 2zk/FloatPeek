@@ -6,6 +6,32 @@ import XCTest
 
 @MainActor
 final class AnnotatedImageExporterTests: XCTestCase {
+    func testRenderingAndRotationKeepWideColorAnd16BitImages() throws {
+        let colorSpace = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let context = try XCTUnwrap(CGContext(
+            data: nil,
+            width: 8,
+            height: 4,
+            bitsPerComponent: 16,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(CGColor(colorSpace: colorSpace, components: [1, 0, 0, 1])!)
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 4))
+        let image = try XCTUnwrap(context.makeImage())
+        let metrics = AnnotationMetrics(imageSize: CGSize(width: 8, height: 4))
+
+        let rendered = try XCTUnwrap(AnnotatedImageExporter.render(image: image, annotations: [], metrics: metrics))
+        let rotated = try XCTUnwrap(AnnotationDocument.rotatedImage(image, quarterTurns: 1))
+        let flattened = try XCTUnwrap(AnnotatedImageExporter.flattenedOnWhite(image))
+
+        for output in [rendered, rotated, flattened] {
+            XCTAssertEqual(output.colorSpace?.name, CGColorSpace.displayP3, "sRGB に丸めない")
+            XCTAssertEqual(output.bitsPerComponent, 16, "8bit に落とさない")
+        }
+    }
+
     private var temporaryDirectory: URL!
 
     override func setUpWithError() throws {

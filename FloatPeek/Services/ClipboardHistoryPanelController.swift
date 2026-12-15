@@ -5,6 +5,8 @@ import SwiftUI
 final class ClipboardHistoryPanel: NSPanel {
     /// true を返したキーはパネルの中で処理済みとして、ほかへ渡さない
     var keyHandler: ((NSEvent) -> Bool)?
+    /// パネルで使わない ⌘ 付きのキーを押したとき
+    var onUnhandledKeyEquivalent: (() -> Void)?
 
     override var canBecomeKey: Bool {
         true
@@ -12,6 +14,19 @@ final class ClipboardHistoryPanel: NSPanel {
 
     override var canBecomeMain: Bool {
         false
+    }
+
+    /// ⌘ 付きのキーは sendEvent より前に FloatPeek のメニューへ回る。
+    /// 表示中に ⌘Q や ⌘, を押しても FloatPeek を終了したり設定を開いたりしないよう、ここで止める
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown,
+              event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command) else {
+            return super.performKeyEquivalent(with: event)
+        }
+        if keyHandler?(event) != true {
+            onUnhandledKeyEquivalent?()
+        }
+        return true
     }
 
     override func sendEvent(_ event: NSEvent) {
@@ -86,7 +101,10 @@ final class ClipboardHistoryPanelController: NSObject, NSWindowDelegate {
 
     private func paste(_ item: ClipboardHistoryItem) {
         close()
-        ClipboardPaster.shared.paste(item)
+        // パネルは閉じているので、戻せなかったことは音で知らせる
+        if ClipboardPaster.shared.paste(item) == .failed {
+            NSSound.beep()
+        }
     }
 
     private func makePanel() -> ClipboardHistoryPanel {
@@ -115,6 +133,11 @@ final class ClipboardHistoryPanelController: NSObject, NSWindowDelegate {
         // FloatPeek はアクティブにならないので、ツールチップを出すにはこれが要る
         panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.delegate = self
+        panel.onUnhandledKeyEquivalent = { [weak self] in
+            MainActor.assumeIsolated {
+                self?.close()
+            }
+        }
         panel.keyHandler = { [weak self] event in
             guard let self, let key = ClipboardHistoryKey.key(for: event) else {
                 return false

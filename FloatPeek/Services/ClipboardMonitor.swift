@@ -26,6 +26,10 @@ final class ClipboardMonitor {
     private let interval: TimeInterval
     private var timer: Timer?
     private var lastChangeCount: Int
+    /// 記録の停止のたびに進む。停止前に始めた画像の変換結果を捨てるのに使う
+    private var recordingGeneration = 0
+    /// 最後に始めた画像の記録。次の画像はこれを待ってから追加し、コピーした順に並べる
+    private var pendingImageTask: Task<Void, Never>?
 
     var isRunning: Bool {
         timer != nil
@@ -62,6 +66,12 @@ final class ClipboardMonitor {
     func stop() {
         timer?.invalidate()
         timer = nil
+        recordingGeneration += 1
+    }
+
+    /// 変換中の画像があれば、記録が終わるまで待つ（テスト用）
+    func waitForPendingImages() async {
+        await pendingImageTask?.value
     }
 
     /// FloatPeek が履歴から書き戻した内容は、新しいコピーとして記録しない
@@ -82,13 +92,23 @@ final class ClipboardMonitor {
             store.addText(text)
         case .image(let data):
             let store = store
-            Task {
+            let recordingGeneration = recordingGeneration
+            let removalGeneration = store.removalGeneration
+            let previousTask = pendingImageTask
+            pendingImageTask = Task { [weak self] in
                 let prepared = await Task.detached(priority: .utility) {
                     PreparedClipboardImage.prepare(from: data)
                 }.value
-                if let prepared {
-                    store.addImage(prepared)
+                // 変換は並行に進めても、追加はコピーした順にする
+                await previousTask?.value
+                // 変換中に履歴を消したり記録を止めたりしていたら、その画像は記録しない
+                guard let self,
+                      let prepared,
+                      self.recordingGeneration == recordingGeneration,
+                      store.removalGeneration == removalGeneration else {
+                    return
                 }
+                store.addImage(prepared)
             }
         case nil:
             break

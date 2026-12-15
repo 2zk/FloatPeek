@@ -480,7 +480,7 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(viewModel.selectedIndex, 0, "「履歴を消去」の行ではなく、残った項目を選ぶ")
     }
 
-    func testSelectionStartsEmptyWhenOptionIsOffAndUpMovesToLastRow() {
+    func testSelectionStartsEmptyWhenOptionIsOffAndUpMovesToLastItem() {
         let store = ClipboardHistoryStore(directory: directory)
         store.addText("a")
         store.addText("b")
@@ -492,7 +492,7 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertNil(viewModel.selectedIndex)
         viewModel.handle(.up)
 
-        XCTAssertEqual(viewModel.selectedRow, .clearHistory, "一番下の行へ移る")
+        XCTAssertEqual(viewModel.selectedItem?.id, ClipboardHistoryItem.text(store.textClips[1]).id, "一番下の項目へ移る（「履歴を消去」は飛ばす）")
     }
 
     func testFoldersOpenAndCloseWithArrowKeysAndFallBackToTabSwitching() {
@@ -766,6 +766,182 @@ final class ClipboardHistoryTests: XCTestCase {
         defer { monitor.stop() }
 
         XCTAssertEqual(store.textClips.map(\.text), ["keep me"])
+    }
+
+    // MARK: - 低い指摘の修正
+
+    func testImageConvertedAfterClearingIsNotRecorded() async throws {
+        let pasteboard = makePasteboard()
+        let store = ClipboardHistoryStore(directory: directory)
+        let monitor = ClipboardMonitor(pasteboard: pasteboard, store: store)
+        monitor.start()
+        defer { monitor.stop() }
+
+        pasteboard.clearContents()
+        pasteboard.setData(try imageData(color: .red), forType: .tiff)
+        monitor.checkForChanges()
+        // 変換が終わる前に履歴を消す
+        store.removeAll()
+        await monitor.waitForPendingImages()
+
+        XCTAssertTrue(store.imageClips.isEmpty, "消去より前のコピーは、変換が後で終わっても記録しない")
+    }
+
+    func testImageConvertedAfterStoppingIsNotRecorded() async throws {
+        let pasteboard = makePasteboard()
+        let store = ClipboardHistoryStore(directory: directory)
+        let monitor = ClipboardMonitor(pasteboard: pasteboard, store: store)
+        monitor.start()
+
+        pasteboard.clearContents()
+        pasteboard.setData(try imageData(color: .red), forType: .tiff)
+        monitor.checkForChanges()
+        monitor.stop()
+        await monitor.waitForPendingImages()
+
+        XCTAssertTrue(store.imageClips.isEmpty, "記録を止めたあとに変換が終わった画像は記録しない")
+    }
+
+    func testImagesAreRecordedInCopyOrder() async throws {
+        let pasteboard = makePasteboard()
+        let store = ClipboardHistoryStore(directory: directory)
+        let monitor = ClipboardMonitor(pasteboard: pasteboard, store: store)
+        monitor.start()
+        defer { monitor.stop() }
+
+        for color in [NSColor.red, .green, .blue] {
+            pasteboard.clearContents()
+            pasteboard.setData(try imageData(color: color), forType: .tiff)
+            monitor.checkForChanges()
+        }
+        await monitor.waitForPendingImages()
+
+        let expected = try [NSColor.blue, .green, .red].map { try preparedImage(color: $0).sha256 }
+        XCTAssertEqual(store.imageClips.map(\.sha256), expected, "新しいコピーが先頭に来る")
+    }
+
+    func testUpWithoutSelectionSkipsClearHistoryRow() {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("older")
+        store.addText("newer")
+        var options = ClipboardHistoryOptions()
+        options.selectsFirstItemOnOpen = false
+        options.confirmsBeforeClearing = false
+        let viewModel = ClipboardHistoryViewModel(store: store, userDefaults: InMemoryPreferences(), options: options)
+        viewModel.prepareForDisplay()
+        XCTAssertEqual(viewModel.rows.last, .clearHistory)
+
+        viewModel.handle(.up)
+        viewModel.handle(.choose)
+
+        XCTAssertEqual(store.textClips.count, 2, "↑ と Return だけでは全消去にならない")
+        XCTAssertEqual(viewModel.selectedItem?.id, store.textClips.last.map(ClipboardHistoryItem.text)?.id)
+    }
+
+    func testHoverMovesSelectionOnlyAfterMouseMoves() {
+        let store = ClipboardHistoryStore(directory: directory)
+        store.addText("first")
+        store.addText("second")
+        store.addText("third")
+        var mouseLocation = CGPoint(x: 10, y: 10)
+        let viewModel = ClipboardHistoryViewModel(
+            store: store,
+            userDefaults: InMemoryPreferences(),
+            currentMouseLocation: { mouseLocation }
+        )
+        viewModel.prepareForDisplay()
+        viewModel.handle(.down)
+        let rows = viewModel.rows
+        let keyboardSelection = viewModel.selectedRow
+
+        // キーでスクロールしてカーソルの下に別の行が来ても、マウスが止まっていれば選択は動かない
+        viewModel.hover(rows[2], mouseLocation: mouseLocation)
+        XCTAssertEqual(viewModel.selectedRow, keyboardSelection)
+
+        mouseLocation = CGPoint(x: 10, y: 30)
+        viewModel.hover(rows[2], mouseLocation: mouseLocation)
+        XCTAssertEqual(viewModel.selectedRow, rows[2], "マウスを動かせばホバーで選ぶ")
+    }
+
+    func testPreviewOfLongTextMatchesFullPreviewWhenTruncated() {
+        let texts = [
+            "short",
+            "  leading spaces\n\n  second line  \n third",
+            String(repeating: "a", count: 100),
+            String(repeating: "  \n", count: 50) + "after blank lines",
+            "line one\nline two\nline three\nline four",
+            "exactly ten",
+            String(repeating: "word ", count: 30)
+        ]
+        for text in texts {
+            let clip = TextClip(id: UUID(), text: text, copiedAt: Date())
+            for limit in [1, 5, 10, 11, 20, 40] {
+                XCTAssertEqual(
+                    ClipboardHistoryOptions.truncated(clip.preview(maximumLength: limit), to: limit),
+                    ClipboardHistoryOptions.truncated(clip.preview, to: limit),
+                    "\(text.debugDescription) / \(limit)"
+                )
+            }
+        }
+    }
+
+    func testTitleOfHugeTextIsTruncated() {
+        let clip = TextClip(id: UUID(), text: String(repeating: "x", count: 1_000_000), copiedAt: Date())
+        var options = ClipboardHistoryOptions()
+        options.maximumTitleLength = 40
+        options.maximumToolTipLength = 200
+
+        XCTAssertEqual(options.title(for: clip), String(repeating: "x", count: 40) + "…")
+        XCTAssertEqual(options.toolTip(for: clip), String(repeating: "x", count: 200) + "…")
+        XCTAssertNil(ClipboardColorCode(text: clip.text))
+        XCTAssertEqual(ClipboardHistoryOptions.truncated("abc", to: 3), "abc")
+        XCTAssertEqual(ClipboardHistoryOptions.truncated("abcd", to: 3), "abc…")
+        XCTAssertNotNil(ClipboardColorCode(text: "  #FF8800\n"))
+    }
+
+    func testPastingImageWhoseFileWasDeletedFailsAndRemovesIt() throws {
+        let pasteboard = makePasteboard()
+        let store = ClipboardHistoryStore(directory: directory)
+        XCTAssertTrue(store.addImage(try preparedImage(color: .red)))
+        let clip = store.imageClips[0]
+        try FileManager.default.removeItem(at: store.imageURL(for: clip))
+        let paster = ClipboardPaster(
+            pasteboard: pasteboard,
+            store: store,
+            monitor: ClipboardMonitor(pasteboard: pasteboard, store: store),
+            accessibility: TestAccessibilityPermission(isTrusted: true),
+            sendPasteKey: { XCTFail("戻せなかったときは ⌘V を送らない") },
+            pastesAfterChoosing: { true }
+        )
+
+        XCTAssertEqual(paster.paste(.image(clip)), .failed)
+        XCTAssertTrue(store.imageClips.isEmpty, "ファイルが消えた項目は履歴から外す")
+    }
+
+    func testPanelSwallowsCommandKeysInsteadOfPassingThemToTheMenu() throws {
+        let panel = ClipboardHistoryPanel(
+            contentRect: CGRect(x: 0, y: 0, width: 100, height: 100),
+            styleMask: [.nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
+        var handledKeyCodes: [UInt16] = []
+        var unhandledCount = 0
+        panel.keyHandler = { event in
+            guard ClipboardHistoryKey.key(for: event) != nil else {
+                return false
+            }
+            handledKeyCodes.append(event.keyCode)
+            return true
+        }
+        panel.onUnhandledKeyEquivalent = { unhandledCount += 1 }
+
+        XCTAssertTrue(panel.performKeyEquivalent(with: try keyEvent(kVK_ANSI_Q, modifiers: .command)))
+        XCTAssertEqual(unhandledCount, 1, "⌘Q は FloatPeek を終了させず、パネルを閉じる")
+        XCTAssertTrue(panel.performKeyEquivalent(with: try keyEvent(kVK_ANSI_W, modifiers: .command)))
+        XCTAssertEqual(handledKeyCodes, [UInt16(kVK_ANSI_W)], "⌘W はパネルの操作として扱う")
+        XCTAssertEqual(unhandledCount, 1)
+        XCTAssertFalse(panel.performKeyEquivalent(with: try keyEvent(kVK_Return)), "⌘ のないキーは通常どおり")
     }
 
     // MARK: - Helpers

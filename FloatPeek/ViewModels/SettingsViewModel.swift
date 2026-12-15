@@ -11,8 +11,10 @@ protocol ShortcutRegistering: AnyObject {
         action: @escaping @MainActor () -> Void
     ) -> Bool
 
-    /// ショートカットの記録中は、登録済みのキーも記録できるよう一時的に外す
-    func setSuspended(_ isSuspended: Bool)
+    /// ショートカットの記録中は、登録済みのキーも記録できるよう一時的に外す。
+    /// 止めていたものを戻したときは、戻せなかった用途を返す
+    @discardableResult
+    func setSuspended(_ isSuspended: Bool) -> [HotKeyAction]
 }
 
 extension HotKeyManager: ShortcutRegistering {}
@@ -366,7 +368,27 @@ final class SettingsViewModel: ObservableObject {
     /// 記録欄の記録の開始・終了。記録中は登録済みのグローバルショートカットを止める
     func setRecordingShortcut(_ isRecording: Bool) {
         isRecordingShortcut = isRecording
-        shortcutRegistrar.setSuspended(isRecording)
+        let failedActions = shortcutRegistrar.setSuspended(isRecording)
+        showRestoreFailures(failedActions)
+    }
+
+    /// 記録中にほかのアプリが同じキーを取ると、記録を終えても戻せない。黙って効かなくならないよう、その欄に知らせる
+    private func showRestoreFailures(_ actions: [HotKeyAction]) {
+        let message = localization.localized(
+            "Could not turn this shortcut back on. It may now be used by another app."
+        )
+        for action in actions {
+            switch action {
+            case .toggleWindow:
+                errorMessage = message
+            case .captureScreenshot:
+                screenshotErrorMessage = message
+            case .showClipboardHistory:
+                clipboardErrorMessage = message
+            case .cancelScreenshot:
+                break
+            }
+        }
     }
 
     var isDefaultScreenshotFileNameTemplate: Bool {
@@ -412,6 +434,7 @@ final class SettingsViewModel: ObservableObject {
     func save() -> Bool {
         // 記録中のまま保存されても、止めたショートカットを必ず戻す
         isRecordingShortcut = false
+        // 戻せなかったものは、変えていなければこのあと登録し直し、変えていれば新しいキーで登録する
         shortcutRegistrar.setSuspended(false)
         errorMessage = nil
         screenshotErrorMessage = nil

@@ -63,8 +63,9 @@ final class HotKeyManager {
         let status = registerHotKey(shortcut, for: id)
         guard status == noErr else {
             NSLog("FloatPeek: failed to register global shortcut %@. status=%d", shortcut.displayName, status)
-            if let previousShortcut {
-                registerHotKey(previousShortcut, for: id)
+            if let previousShortcut,
+               registerHotKey(previousShortcut, for: id) != noErr {
+                NSLog("FloatPeek: failed to restore global shortcut %@.", previousShortcut.displayName)
             }
             return false
         }
@@ -73,26 +74,32 @@ final class HotKeyManager {
         return true
     }
 
-    /// ショートカットの記録中は、登録済みのキーを押しても記録できるよう一時的に外す
-    func setSuspended(_ isSuspended: Bool) {
+    /// ショートカットの記録中は、登録済みのキーを押しても記録できるよう一時的に外す。
+    /// 再開したときは、戻せなかった用途を返す（記録中にほかのアプリが同じキーを取った場合など）
+    @discardableResult
+    func setSuspended(_ isSuspended: Bool) -> [HotKeyAction] {
         if isSuspended {
             guard suspendedShortcuts == nil else {
-                return
+                return []
             }
             suspendedShortcuts = registrations.mapValues(\.shortcut)
             HotKeyAction.allCases.forEach(unregisterHotKey(for:))
-        } else {
-            guard let shortcuts = suspendedShortcuts else {
-                return
-            }
-            suspendedShortcuts = nil
-            for (id, shortcut) in shortcuts where registrations[id] == nil {
-                let status = registerHotKey(shortcut, for: id)
-                if status != noErr {
-                    NSLog("FloatPeek: failed to restore global shortcut %@. status=%d", shortcut.displayName, status)
-                }
+            return []
+        }
+
+        guard let shortcuts = suspendedShortcuts else {
+            return []
+        }
+        suspendedShortcuts = nil
+        var failedActions: [HotKeyAction] = []
+        for (id, shortcut) in shortcuts where registrations[id] == nil {
+            let status = registerHotKey(shortcut, for: id)
+            if status != noErr {
+                NSLog("FloatPeek: failed to restore global shortcut %@. status=%d", shortcut.displayName, status)
+                failedActions.append(id)
             }
         }
+        return failedActions.sorted { $0.rawValue < $1.rawValue }
     }
 
     private func installEventHandlerIfNeeded() -> Bool {

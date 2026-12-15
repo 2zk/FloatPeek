@@ -289,6 +289,45 @@ final class AnnotationDocumentTests: XCTestCase {
         XCTAssertEqual(try TestImages.pixel(in: counterclockwise, x: 0, y: 1).red, 255)
     }
 
+    func testUndoAndRedoKeepHistoryWhenRotationFails() {
+        let document = makeDocument()
+        document.rotate(.clockwise)
+        XCTAssertEqual(document.quarterTurns, 1)
+
+        // 大きな画像で回し直せないとき、状態も履歴も変えない
+        document.makeRotatedImage = { _, _ in nil }
+        document.undo()
+        XCTAssertEqual(document.quarterTurns, 1)
+        XCTAssertTrue(document.canUndo)
+        XCTAssertFalse(document.canRedo)
+
+        document.makeRotatedImage = { AnnotationDocument.rotatedImage($0, quarterTurns: $1) }
+        document.undo()
+        XCTAssertEqual(document.quarterTurns, 0)
+        XCTAssertTrue(document.canRedo)
+
+        document.makeRotatedImage = { _, _ in nil }
+        document.redo()
+        XCTAssertEqual(document.quarterTurns, 0)
+        XCTAssertTrue(document.canRedo)
+        XCTAssertFalse(document.canUndo)
+    }
+
+    func testMarkingSourceReplacedNotifiesOnceAndChangesWindowTitle() {
+        let document = makeDocument()
+        var notificationCount = 0
+        document.onSourceReplaced = { notificationCount += 1 }
+        let originalTitle = ImageEditorSession.windowTitle(for: document)
+
+        document.markSourceReplaced()
+        document.markSourceReplaced()
+
+        XCTAssertEqual(notificationCount, 1)
+        let replacedTitle = ImageEditorSession.windowTitle(for: document)
+        XCTAssertNotEqual(replacedTitle, originalTitle)
+        XCTAssertTrue(replacedTitle.contains("sample.png"))
+    }
+
     private func makeDocument() -> AnnotationDocument {
         AnnotationDocument(
             sourceURL: URL(fileURLWithPath: "/tmp/sample.png"),
@@ -757,6 +796,40 @@ final class ImageEditorIntegrationTests: XCTestCase {
 
 @MainActor
 final class AnnotationEditorBehaviorTests: XCTestCase {
+    func testShortcutKeysFollowThePrintedCharacterOfTheKeyboardLayout() throws {
+        // ドイツ語配列では US の Z の位置に Y がある。刻印どおり Y として扱う
+        XCTAssertEqual(AnnotationCanvasNSView.keyCharacter(of: try keyEvent(kVK_ANSI_Z, characters: "y")), "y")
+        XCTAssertEqual(AnnotationCanvasNSView.keyCharacter(of: try keyEvent(kVK_ANSI_Y, characters: "z")), "z")
+        // ⌘⇧Z のように大文字が来ても同じ文字にする
+        XCTAssertEqual(AnnotationCanvasNSView.keyCharacter(of: try keyEvent(kVK_ANSI_Z, characters: "Z")), "z")
+        // かな入力などで英数字が得られなければ、US 配列の位置で判定する
+        XCTAssertEqual(AnnotationCanvasNSView.keyCharacter(of: try keyEvent(kVK_ANSI_T, characters: "か")), "t")
+        XCTAssertEqual(AnnotationCanvasNSView.keyCharacter(of: try keyEvent(kVK_ANSI_1, characters: "&")), "1")
+    }
+
+    func testScreenshotSelectionIgnoresActivationOfStartingAppAndFloatPeek() {
+        let ignored: Set<pid_t> = [100, 200]
+        XCTAssertFalse(ScreenshotOverlayController.cancelsSelection(onActivationOf: 100, ignoring: ignored))
+        XCTAssertFalse(ScreenshotOverlayController.cancelsSelection(onActivationOf: 200, ignoring: ignored))
+        XCTAssertTrue(ScreenshotOverlayController.cancelsSelection(onActivationOf: 300, ignoring: ignored))
+        XCTAssertTrue(ScreenshotOverlayController.cancelsSelection(onActivationOf: nil, ignoring: ignored))
+    }
+
+    private func keyEvent(_ keyCode: Int, characters: String) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: characters,
+            charactersIgnoringModifiers: characters,
+            isARepeat: false,
+            keyCode: UInt16(keyCode)
+        ))
+    }
+
     private let metrics = AnnotationMetrics(imageSize: CGSize(width: 400, height: 400))
 
     // MARK: - コピー・保存していない変更

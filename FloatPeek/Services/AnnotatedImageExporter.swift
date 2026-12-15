@@ -17,16 +17,7 @@ enum AnnotatedImageExporter {
     static func render(image: CGImage, annotations: [Annotation], metrics: AnnotationMetrics) -> CGImage? {
         let width = image.width
         let height = image.height
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
-                data: nil,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else {
+        guard let context = makeContext(width: width, height: height, matching: image) else {
             return nil
         }
 
@@ -45,6 +36,41 @@ enum AnnotatedImageExporter {
         NSGraphicsContext.restoreGraphicsState()
 
         return context.makeImage()
+    }
+
+    /// `image` と同じ色空間（RGB のとき。Display P3 など）と階調（16bit 以上なら 16bit）で描く CGContext。
+    /// sRGB・8bit に丸めて、広い色域の色や 16bit の階調を失わないようにする。作れない組み合わせなら sRGB・8bit にする
+    nonisolated static func makeContext(
+        width: Int,
+        height: Int,
+        matching image: CGImage,
+        isOpaque: Bool = false
+    ) -> CGContext? {
+        let sourceColorSpace = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
+        let sRGB = CGColorSpace(name: CGColorSpace.sRGB)
+        var candidates: [(CGColorSpace?, Int)] = []
+        if image.bitsPerComponent > 8 {
+            candidates.append((sourceColorSpace, 16))
+        }
+        candidates += [(sourceColorSpace, 8), (sRGB, 8)]
+
+        let alphaInfo: CGImageAlphaInfo = isOpaque ? .noneSkipLast : .premultipliedLast
+        for (colorSpace, bitsPerComponent) in candidates {
+            guard let colorSpace,
+                  let context = CGContext(
+                    data: nil,
+                    width: width,
+                    height: height,
+                    bitsPerComponent: bitsPerComponent,
+                    bytesPerRow: 0,
+                    space: colorSpace,
+                    bitmapInfo: alphaInfo.rawValue
+                  ) else {
+                continue
+            }
+            return context
+        }
+        return nil
     }
 
     /// `dpi` を渡すと PNG に解像度を書き込む。Retina の撮影画像は 144 にして、エディタが文字サイズを合わせられるようにする
@@ -90,16 +116,7 @@ enum AnnotatedImageExporter {
             break
         }
 
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
-                data: nil,
-                width: image.width,
-                height: image.height,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-              ) else {
+        guard let context = makeContext(width: image.width, height: image.height, matching: image, isOpaque: true) else {
             return nil
         }
 

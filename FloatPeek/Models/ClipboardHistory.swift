@@ -28,10 +28,54 @@ struct TextClip: Codable, Equatable, Identifiable {
 
     /// 一覧に出す1行。前後の空白を除き、改行は空白にまとめる
     var preview: String {
-        text.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        preview(maximumLength: .max)
+    }
+
+    /// `preview` の先頭部分。`maximumLength` 文字を超えた時点で読むのをやめるので、長いテキストでも軽い。
+    /// 続きがあれば `maximumLength` より長い文字列を返すので、呼び出し側で省略記号を付けられる
+    func preview(maximumLength: Int) -> String {
+        var result = ""
+        var resultCount = 0
+        var line = ""
+        // 行頭の空白を除いた文字数
+        var lineCount = 0
+
+        func appendLine() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            line = ""
+            lineCount = 0
+            guard !trimmed.isEmpty else {
+                return
+            }
+            if !result.isEmpty {
+                result.append(" ")
+                resultCount += 1
+            }
+            result += trimmed
+            resultCount += trimmed.count
+        }
+
+        for character in text {
+            if character.isNewline {
+                appendLine()
+                if resultCount > maximumLength {
+                    break
+                }
+                continue
+            }
+            line.append(character)
+            if lineCount > 0 || !character.isWhitespace {
+                lineCount += 1
+            }
+            // 空白でない文字で数えれば、行末の空白を削っても長さは変わらない。
+            // 長さを超えたことが確かなところでだけ読むのをやめ、呼び出し側が省略記号を付けられるようにする
+            if !character.isWhitespace,
+               resultCount + (result.isEmpty ? 0 : 1) + lineCount > maximumLength {
+                break
+            }
+        }
+        appendLine()
+        return result
     }
 }
 
@@ -277,7 +321,11 @@ final class ClipboardHistoryStore: ObservableObject {
         }
     }
 
+    /// 全消去のたびに進む。消去前に始めた画像の変換結果を捨てるのに使う
+    private(set) var removalGeneration = 0
+
     func removeAll() {
+        removalGeneration += 1
         textClips = []
         imageClips = []
         try? fileManager.removeItem(at: imagesDirectory)

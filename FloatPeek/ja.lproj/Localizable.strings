@@ -55,6 +55,7 @@
 "Save" = "保存";
 "Unsupported shortcut." = "対応していないショートカットです。";
 "Could not register this shortcut. It may already be used by another app." = "このショートカットを登録できませんでした。別のアプリで使用されている可能性があります。";
+"Could not turn this shortcut back on. It may now be used by another app." = "このショートカットを有効に戻せませんでした。ほかのアプリが使っている可能性があります。";
 "Click and type shortcut" = "クリックしてショートカットを入力";
 "Open" = "開く";
 "Quick Look" = "クイックルック";
@@ -94,6 +95,7 @@
 /* 画像注釈エディタ */
 "Edit Image" = "画像を編集";
 "Edit — %@" = "編集 — %@";
+"Edit — %@ (original file changed)" = "編集 — %@（元のファイルは変更済み）";
 "Select" = "選択";
 "Rectangle" = "四角";
 "Arrow" = "矢印";

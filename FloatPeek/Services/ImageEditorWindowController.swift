@@ -290,7 +290,23 @@ final class ImageEditorSession: NSObject, NSWindowDelegate {
         // SwiftUI の内容に合わせてウィンドウサイズが勝手に変わらないようにする
         hostingView.sizingOptions = []
         window.contentView = hostingView
-        window.title = localizedFormat("Edit — %@", document.sourceURL.lastPathComponent)
+        window.title = Self.windowTitle(for: document)
+        // 元のファイルが置き換わったら、タイトルでもそれと分かるようにする
+        document.onSourceReplaced = { [weak self] in
+            guard let self else {
+                return
+            }
+            self.window.title = Self.windowTitle(for: self.document)
+        }
+    }
+
+    /// 元のファイルが置き換わった後は、同じ名前の別の画像を編集していると誤解しないよう印を付ける
+    static func windowTitle(for document: AnnotationDocument) -> String {
+        let fileName = document.sourceURL.lastPathComponent
+        if document.isSourceReplaced {
+            return localizedFormat("Edit — %@ (original file changed)", fileName)
+        }
+        return localizedFormat("Edit — %@", fileName)
     }
 
     /// 画像の等倍表示に近い大きさにして置く。置き換えなら `previousFrame` の左上にそろえ、

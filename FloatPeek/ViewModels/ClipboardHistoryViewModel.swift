@@ -167,13 +167,18 @@ final class ClipboardHistoryViewModel: ObservableObject {
     private var cancellables: Set<AnyCancellable> = []
     /// 履歴が変わる直前に選んでいた行。変わったあとで同じ行を選び直すのに使う
     private var selectionIDBeforeStoreChange: String?
+    /// 開いたときやキーで選んだときのマウスの位置。ここから動くまではホバーで選択を移さない
+    private var mouseLocationAtKeyboardSelection: CGPoint?
+    private let currentMouseLocation: @MainActor () -> CGPoint
 
     init(
         store: ClipboardHistoryStore = .shared,
         userDefaults: PreferencesStoring = AppEnvironment.preferences,
-        options: ClipboardHistoryOptions = ClipboardHistoryOptions()
+        options: ClipboardHistoryOptions = ClipboardHistoryOptions(),
+        currentMouseLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation }
     ) {
         self.store = store
+        self.currentMouseLocation = currentMouseLocation
         self.userDefaults = userDefaults
         self.options = options
         kind = AppSettings.loadClipboardHistoryLastKind(from: userDefaults)
@@ -236,6 +241,8 @@ final class ClipboardHistoryViewModel: ObservableObject {
 
     /// 開くたびにフォルダを閉じ、設定に合わせて先頭を選ぶか何も選ばないかにする
     func prepareForDisplay() {
+        // パネルがカーソルの下に開いても、マウスを動かすまでは選択を移さない
+        mouseLocationAtKeyboardSelection = currentMouseLocation()
         expandedFolderStarts = []
         isConfirmingClear = false
         selectedIndex = options.selectsFirstItemOnOpen && !rows.isEmpty ? 0 : nil
@@ -288,6 +295,8 @@ final class ClipboardHistoryViewModel: ObservableObject {
 
     @discardableResult
     func handle(_ key: ClipboardHistoryKey) -> Bool {
+        // キーで選んだ後は、マウスが動くまでホバーで選択を移さない
+        mouseLocationAtKeyboardSelection = currentMouseLocation()
         if isConfirmingClear {
             handleWhileConfirmingClear(key)
             return true
@@ -299,8 +308,9 @@ final class ClipboardHistoryViewModel: ObservableObject {
             guard !rows.isEmpty else {
                 break
             }
-            // 何も選んでいなければ一番下へ（Clipy のメニューと同じ）
-            selectedIndex = selectedIndex.map { max($0 - 1, 0) } ?? rows.count - 1
+            // 何も選んでいなければ一番下の項目へ（Clipy のメニューと同じ）。
+            // 「履歴を消去」は選ばず、↑ と Return だけで全消去にならないようにする
+            selectedIndex = selectedIndex.map { max($0 - 1, 0) } ?? Self.lastIndexAvoidingClearHistory(in: rows)
         case .down:
             guard !rows.isEmpty else {
                 break
@@ -344,7 +354,27 @@ final class ClipboardHistoryViewModel: ObservableObject {
         return true
     }
 
+    /// マウスが動いてカーソルの下に来た行を選ぶ。キー操作でスクロールして行がカーソルの下へ来ただけなら選ばない
+    func hover(_ row: ClipboardHistoryRow, mouseLocation: CGPoint) {
+        if let mouseLocationAtKeyboardSelection {
+            guard mouseLocation != mouseLocationAtKeyboardSelection else {
+                return
+            }
+            self.mouseLocationAtKeyboardSelection = nil
+        }
+        select(row)
+    }
+
     // MARK: - Private
+
+    /// 一番下の行。最後が「履歴を消去」で、その上に行があれば 1 つ上を選ぶ
+    private static func lastIndexAvoidingClearHistory(in rows: [ClipboardHistoryRow]) -> Int {
+        let lastIndex = rows.count - 1
+        if case .clearHistory = rows[lastIndex], lastIndex > 0 {
+            return lastIndex - 1
+        }
+        return lastIndex
+    }
 
     private func handleWhileConfirmingClear(_ key: ClipboardHistoryKey) {
         switch key {

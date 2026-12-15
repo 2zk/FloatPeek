@@ -135,9 +135,20 @@ final class SparkleUpdateDriver: UpdateDriving {
             .sink(receiveValue: handler)
     }
 
-    private static func hasValidConfiguration(bundle: Bundle) -> Bool {
-        guard let feedURL = bundle.object(forInfoDictionaryKey: "SUFeedURL") as? String,
-              let publicKey = bundle.object(forInfoDictionaryKey: "SUPublicEDKey") as? String else {
+    static func hasValidConfiguration(bundle: Bundle) -> Bool {
+        hasValidConfiguration(
+            bundleIdentifier: bundle.bundleIdentifier,
+            feedURL: bundle.object(forInfoDictionaryKey: "SUFeedURL") as? String,
+            publicKey: bundle.object(forInfoDictionaryKey: "SUPublicEDKey") as? String
+        )
+    }
+
+    /// Debug ビルド（バンドル ID が .debug で終わる）は、本番の更新で配布版に置き換わらないよう更新を動かさない
+    static func hasValidConfiguration(bundleIdentifier: String?, feedURL: String?, publicKey: String?) -> Bool {
+        if bundleIdentifier?.hasSuffix(".debug") == true {
+            return false
+        }
+        guard let feedURL, let publicKey else {
             return false
         }
 

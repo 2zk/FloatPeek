@@ -56,7 +56,6 @@ final class ScreenshotOverlayController: ScreenshotSelecting {
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
             NSWorkspace.activeSpaceDidChangeNotification,
-            NSWorkspace.didActivateApplicationNotification,
             NSWorkspace.screensDidSleepNotification
         ].map { name in
             workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -65,6 +64,33 @@ final class ScreenshotOverlayController: ScreenshotSelecting {
                 }
             }
         }
+        // ⌘Tab の直後に撮影を始めると、切り替えの通知が遅れて届くことがある。
+        // 始めたときに前面だったアプリと FloatPeek 自身の通知ではやめない
+        var ignoredProcessIDs: Set<pid_t> = [ProcessInfo.processInfo.processIdentifier]
+        if let frontmostProcessID = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+            ignoredProcessIDs.insert(frontmostProcessID)
+        }
+        workspaceObservers.append(workspaceCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self, ignoredProcessIDs] notification in
+            let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let processID = application?.processIdentifier
+            MainActor.assumeIsolated {
+                if Self.cancelsSelection(onActivationOf: processID, ignoring: ignoredProcessIDs) {
+                    self?.finish(with: nil)
+                }
+            }
+        })
+    }
+
+    /// アプリが前面に来たとき、範囲選択をやめるか。どのアプリか分からなければ、安全のためやめる
+    nonisolated static func cancelsSelection(onActivationOf processID: pid_t?, ignoring ignoredProcessIDs: Set<pid_t>) -> Bool {
+        guard let processID else {
+            return true
+        }
+        return !ignoredProcessIDs.contains(processID)
     }
 
     private func finish(with selection: ScreenshotSelection?) {
